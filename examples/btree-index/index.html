@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does a database index find one row among millions so fast? | MakeMeClick</title>
+<meta name="description" content="Because it never looks at most of the table. A B-tree index keeps the keys sorted in pages that each hold hundreds of keys, so a lookup reads one page per level, and even a billion rows need only about four levels.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Databases</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How does a database index find one row among millions so fast?</h1>
+  <p class="mmc-gist">Because it never looks at most of the table. A B-tree index keeps the keys sorted in pages that each hold hundreds of keys, so a lookup reads one page per level, and even a billion rows need only about four levels.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A database stores rows in fixed-size pages, and reading a page is the unit of work that matters. So the real question is: how many pages does a lookup have to read?</p>
+    <div data-figure="bt-lookup"></div>
+    <p>The scan's cost grows with the table. The index's cost grows with the height of the tree, and every level only needs one page: the comparisons inside a page tell you which single page to read next.</p>
+    <p>The tree in that figure is tiny, with three keys per page. Real pages hold hundreds, and that is what makes the height almost flat.</p>
+    <div data-figure="bt-height"></div>
+    <p>That is the whole trick: a lookup costs the logarithm of the table size, in a base of several hundred. Going from a million rows to a billion adds roughly one page read. The price is paid on writes, which must keep the tree sorted, and in disk space for the index itself.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+[
+ {
+  "slug": "llm-sampling",
+  "area": "AI",
+  "figure": "sampling-terrain"
+ },
+ {
+  "slug": "floating-point",
+  "area": "Numbers",
+  "figure": "fp-bits"
+ },
+ {
+  "slug": "event-loop",
+  "area": "JavaScript",
+  "figure": "event-loop"
+ },
+ {
+  "slug": "hash-table",
+  "area": "Data structures",
+  "figure": "ht-buckets"
+ },
+ {
+  "slug": "learning-rate",
+  "area": "Machine learning",
+  "figure": "lr-bowl",
+  "category": "big"
+ },
+ {
+  "slug": "diffie-hellman",
+  "area": "Security",
+  "figure": "dh-exchange"
+ },
+ {
+  "slug": "git-branches",
+  "area": "Git",
+  "figure": "git-pointers"
+ },
+ {
+  "slug": "cpu-cache",
+  "area": "Systems",
+  "figure": "cache-order"
+ },
+ {
+  "slug": "backprop",
+  "area": "Machine learning",
+  "figure": "bp-graph"
+ },
+ {
+  "slug": "consistent-hashing",
+  "area": "Distributed systems",
+  "figure": "ch-assign"
+ },
+ {
+  "slug": "btree-index",
+  "area": "Databases",
+  "figure": "bt-lookup"
+ },
+ {
+  "slug": "embeddings",
+  "area": "AI",
+  "figure": "embed-space",
+  "seconds": 30
+ },
+ {
+  "slug": "bloom-filter",
+  "area": "Data structures",
+  "figure": "bf-filter"
+ },
+ {
+  "slug": "neural-boundary",
+  "area": "Machine learning",
+  "figure": "nb-sum"
+ },
+ {
+  "slug": "binary-search",
+  "area": "Algorithms",
+  "figure": "bs-halving"
+ }
+]

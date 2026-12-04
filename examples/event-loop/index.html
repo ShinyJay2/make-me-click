@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does JavaScript run async code on one thread? | MakeMeClick</title>
+<meta name="description" content="It does not run async code in parallel. It runs one thing at a time, hands the waiting to the browser, and when the stack is empty an event loop feeds it queued callbacks: every promise callback first, then the next timer or event.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-body pre{font:14px/1.6 var(--mmc-mono);padding:14px 16px;border:1px solid var(--mmc-line);border-radius:4px;overflow-x:auto}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Event loop</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How does JavaScript run async code on one thread?</h1>
+  <p class="mmc-gist">It does not run async code in parallel. It runs one thing at a time, hands the waiting to the browser, and when the stack is empty an event loop feeds it queued callbacks: every promise callback first, then the next timer or event.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>JavaScript has a single <em>call stack</em>: the function running right now, and the functions waiting for it to return. Only one thing runs at a time, and nothing interrupts it. So how can a timer or a network request "happen later" without blocking everything?</p>
+    <p>The answer is that the waiting does not happen in JavaScript. The browser (or Node) keeps timers and network requests outside the stack. When one finishes, its callback is put in a queue. There are two queues that matter: the <em>task queue</em> for timers and events, and the <em>microtask queue</em> for promise callbacks. Try to predict what this prints:</p>
+    <pre><code>console.log('A');
+setTimeout(() =&gt; {
+  console.log('B');
+}, 0);
+Promise.resolve().then(() =&gt; {
+  console.log('C');
+});
+console.log('D');</code></pre>
+    <div data-figure="event-loop"></div>
+    <p>The output is <strong>A D C B</strong>. A and D print first because the script is one task and runs to the end before anything queued can start. C beats B because of the event loop's rule: after each task, run every microtask, and only then take the next task. A 0 ms timeout is still a task, so it waits behind every promise callback.</p>
+    <p>Two practical consequences: a long synchronous loop freezes timers, clicks and rendering, because the loop never gets an empty stack; and a promise chain that keeps queuing more microtasks can starve timers the same way.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

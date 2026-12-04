@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How can a Bloom filter say “definitely not” but only “maybe yes”? | MakeMeClick</title>
+<meta name="description" content="Because a Bloom filter stores only bits, not the items. Each item turns on a few bits. A bit that is still 0 proves nothing ever hashed there, so “no” is certain. A bit that is 1 might have been turned on by some other item, so “yes” can be wrong.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Data structures</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How can a Bloom filter say “definitely not” but only “maybe yes”?</h1>
+  <p class="mmc-gist">Because a Bloom filter stores only bits, not the items. Each item turns on a few bits. A bit that is still 0 proves nothing ever hashed there, so “no” is certain. A bit that is 1 might have been turned on by some other item, so “yes” can be wrong.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A Bloom filter answers one question, “have I seen this before?”, using a fixed row of bits and a few hash functions. It is used where a cheap first check saves an expensive one: a database skipping files that cannot contain a key, a browser checking a URL against a block list, a cache avoiding lookups for keys it never had.</p>
+    <div data-figure="bf-filter"></div>
+    <p>The asymmetry is built in. Inserting only ever turns bits on, never off, so an inserted item can never be reported as absent. But many items share the same bits, and an absent item can land entirely on bits that others turned on.</p>
+    <p>How often that happens depends on how full the bit array is, which is something you choose when you size the filter.</p>
+    <div data-figure="bf-rate"></div>
+    <p>So a Bloom filter trades a small, tunable chance of a wrong “maybe” for using a few bits per item instead of storing the items. Give it about 10 bits per item and the best number of hashes, and roughly 1 lookup in 100 of an absent item says “maybe”. Every “no” is still certain.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

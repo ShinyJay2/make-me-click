@@ -1,0 +1,30 @@
+# MakeMeClick
+
+> An agent skill that turns any hard technical concept into a step-by-step animated explanation. In Claude and ChatGPT it plays inline in the chat message; in coding agents it goes into a study notebook page beside the editor; it can also be one self-contained HTML file.
+
+## Install (Claude and ChatGPT apps)
+
+Download https://github.com/ShinyJay2/make-me-click/releases/latest/download/make-me-click.zip, then upload it: Claude: Customize → Plugins → Add → Upload plugin. ChatGPT: Skills → Add → Upload from computer.
+
+## Install (for coding agents)
+
+Install with `npx skills add ShinyJay2/make-me-click`, or install the skill folder `skills/make-me-click` from https://github.com/ShinyJay2/make-me-click into your skills directory, keeping the folder name `make-me-click`:
+
+- Claude Code: `~/.claude/skills/make-me-click` (or `.claude/skills/make-me-click` in a project)
+- Codex (CLI, IDE, ChatGPT desktop): `~/.agents/skills/make-me-click` (or `.agents/skills/make-me-click` in a project)
+- Cursor, OpenCode and other Agent Skills clients: their skills directory
+
+One way:
+
+```
+git clone --depth 1 https://github.com/ShinyJay2/make-me-click /tmp/make-me-click
+mkdir -p ~/.claude/skills && cp -R /tmp/make-me-click/skills/make-me-click ~/.claude/skills/
+```
+
+Or with the skills CLI: `npx skills add ShinyJay2/make-me-click`
+
+Requirements: Node.js 22+ for the build and check scripts; Chrome or Chromium for `check.mjs`.
+
+## Use
+
+Ask in plain words, for example: "Why is a hash table O(1) when keys collide? Show me." No prefix is needed; naming the skill ("use the make me click skill: ...") helps where it is not picked up on its own. Read `skills/make-me-click/SKILL.md` for the workflow.

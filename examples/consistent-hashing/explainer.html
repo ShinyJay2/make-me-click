@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why does consistent hashing move so few keys when a server joins? | MakeMeClick</title>
+<meta name="description" content="With hash mod N, every key’s server depends on N, so adding a server changes the answer for almost every key. On a hash ring, a key only depends on the nearest server clockwise, so a new server can only take the keys in the one arc it lands in, about 1/(N + 1) of them.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<style>
+/* MakeMeClick engine styles. Theme with the --mmc-* tokens; everything else follows them. */
+:root{--mmc-bg:#ffffff;--mmc-text:#16141f;--mmc-muted:#6a6779;--mmc-line:#e4e2ec;--mmc-accent:#4b2cd6;--mmc-second:#19747b;--mmc-grid:#e4e2ec;
+--mmc-serif:Newsreader,Georgia,'Times New Roman',serif;--mmc-ui:Inter,'Helvetica Neue',Arial,sans-serif;--mmc-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}}
+:root[data-theme=dark]{--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}
+.fx{--fx-mono:var(--mmc-mono);margin:64px 0 72px;outline:none}
+html[data-theme=dark] .fx{--viz-secondary:#73c6c1}
+.fx:focus-visible{outline:1px solid var(--mmc-muted);outline-offset:8px}
+.fx-head{margin-bottom:10px}
+.fx-num{display:block;font:600 11px var(--mmc-ui,Arial,sans-serif);letter-spacing:.16em;text-transform:uppercase;color:var(--mmc-muted);margin-bottom:6px}
+.fx-head h3{font-family:var(--mmc-serif,Georgia,serif);font-size:24px;font-weight:400;margin:0}
+.fx-stage{position:relative;border-top:1px solid var(--mmc-line);border-bottom:1px solid var(--mmc-line)}
+.fx-caption{margin:12px 0 4px;min-height:1.3em;font-family:var(--mmc-serif,Georgia,serif);font-size:17px;line-height:1.3;color:var(--mmc-text)}
+.fx-svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none}
+.fx-rotatable{cursor:grab}.fx-rotatable:active{cursor:grabbing}
+.fx-readout{display:block;width:max-content;max-width:100%;margin:2px 0 10px auto;padding:0;background:none!important;border:0!important;font:11.5px/1.55 var(--fx-mono);color:var(--mmc-muted);white-space:pre;pointer-events:none}
+.fx-eq{min-height:56px;font-size:15px;color:var(--mmc-text);overflow-x:auto;overflow-y:hidden}
+.fx-eq .katex-display{margin:14px 0 4px}
+.fx-eq .fx-a{color:var(--mmc-accent)}.fx-eq .fx-b{color:var(--mmc-second)}
+.fx-bar{display:flex;align-items:center;gap:4px;margin:6px 0 10px}
+.fx-btn{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--mmc-line);border-radius:50%;background:none;color:var(--mmc-text);cursor:pointer;padding:0}
+.fx-btn:hover{border-color:var(--mmc-muted)}
+.fx-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fx-btn[data-act=play] svg path[d^="M5 3v10"]{fill:currentColor}
+.fx-steps{display:flex;gap:2px;list-style:none;margin:0 0 0 10px;padding:0}
+.fx-steps li{margin:0!important}
+.fx-steps button{display:block;width:22px;height:22px;border:0;background:none;padding:0;cursor:pointer;position:relative}
+.fx-steps button::after{content:'';position:absolute;left:4px;right:4px;top:10px;height:1.5px;border-radius:1px;background:var(--mmc-line);transition:background .3s}
+.fx-steps button[aria-current]::after{background:var(--mmc-accent)}
+.fx-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 22px;padding:12px 0 14px;border-bottom:1px solid var(--mmc-line)}
+.fx-controls label{display:block;font:500 13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text)}
+.fx-controls output{float:right;font:12px var(--fx-mono);color:var(--mmc-accent)}
+.fx-controls input[type=range]{display:block;width:100%;margin:10px 0 0;accent-color:var(--mmc-accent)}
+.fx-controls select{display:block;width:100%;margin-top:7px;padding:7px 8px;font:13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text);background:transparent;border:1px solid var(--mmc-line);border-radius:4px}
+.fx-desc{font-size:15px;line-height:1.65;color:var(--mmc-muted);margin:14px 0 0}
+/* drawing */
+.fx-svg *{vector-effect:non-scaling-stroke}
+.fx-grid{stroke:var(--mmc-grid);stroke-width:.7}
+.fx-axis{stroke:var(--mmc-muted);stroke-width:.9;opacity:.8}
+.fx-lab{font-family:var(--mmc-serif,Georgia,serif);font-style:italic;font-size:calc(15px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-tick{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(12px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-op{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(18px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-lab.fx-a{fill:var(--mmc-accent)}.fx-lab.fx-b,.fx-tick.fx-b{fill:var(--mmc-second)}
+.fx-mesh path{fill:var(--mmc-accent);fill-opacity:.07;stroke:var(--mmc-accent);stroke-opacity:.38;stroke-width:.55;stroke-linejoin:round}
+.fx-plane{fill:var(--mmc-text);fill-opacity:.035;stroke:var(--mmc-text);stroke-opacity:.3;stroke-width:.7}
+.fx-plane-b{fill:var(--mmc-second);fill-opacity:.07;stroke:var(--mmc-second);stroke-opacity:.75;stroke-width:.8}
+.fx-curve{fill:none;stroke:var(--mmc-accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fx-ref{fill:none;stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:5 4;stroke-opacity:.6}
+.fx-dot{fill:var(--mmc-accent)}.fx-halo{fill:var(--mmc-accent);opacity:.16}
+.fx-samples circle{fill:var(--mmc-accent);fill-opacity:.55}
+.fx-thin line{stroke:var(--mmc-accent);stroke-width:.5;stroke-opacity:.5}
+.fx-line-b{stroke:var(--mmc-second);stroke-width:.8;stroke-opacity:.55}
+.fx-vec-b{stroke:var(--mmc-second);stroke-width:1.8;stroke-linecap:round}
+.fx-head-b{fill:var(--mmc-second)}
+.fx-bars path{fill:var(--mmc-accent);fill-opacity:.14;stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.8}
+.fx-frame{fill:none;stroke:var(--mmc-muted);stroke-width:1}
+.fx-cell{stroke:var(--mmc-grid);stroke-width:.6}
+.fx-mat .fx-frame{transition:stroke .3s}
+.fx-on .fx-frame,.fx-inter .fx-frame{stroke:var(--mmc-accent)}
+.fx-on .fx-lab{fill:var(--mmc-accent)}
+.fx-fill rect{fill:var(--mmc-accent);fill-opacity:.2}
+.fx-fill.fx-faint rect{fill-opacity:.12}
+.fx-fill-y rect{fill:var(--mmc-second);fill-opacity:.22}
+@media(max-width:600px){.fx-caption{font-size:15px;min-height:2.6em}.fx-readout{font-size:11px}}
+.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:absolute;right:0;margin:0}.fx-readout.fx-corner-top{top:44px}.fx-readout.fx-corner-bottom{bottom:10px}
+@media(max-width:600px){.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:static;margin:2px 0 10px auto}}
+@media(max-width:600px){.fx-eq{font-size:12px}.fx-eq .katex-display{margin:10px 0 2px}}
+.fx-rug line{stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.6}
+.fx{max-width:100%;overflow-x:clip}.fx-desc{overflow-wrap:anywhere}
+.fx-tex{font:13px var(--mmc-mono);color:var(--mmc-text);white-space:pre-wrap}
+.fx-eq math{font-size:1.15em}.fx-eq math .fx-a,.fx-eq math [class~=fx-a]{color:var(--mmc-accent)}.fx-eq math [class~=fx-b]{color:var(--mmc-second)}
+
+</style>
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Distributed systems</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>Why does consistent hashing move so few keys when a server joins?</h1>
+  <p class="mmc-gist">With hash mod N, every key’s server depends on N, so adding a server changes the answer for almost every key. On a hash ring, a key only depends on the nearest server clockwise, so a new server can only take the keys in the one arc it lands in, about 1/(N + 1) of them.</p>
+  <div class="mmc-body">
+    <p>A cache or a sharded database spreads its keys over several servers, and every client must be able to work out which server holds a key without asking anyone. The obvious rule is to hash the key to a number and take the remainder after dividing by the number of servers. It spreads keys evenly and costs one division.</p>
+    <p>The trouble starts when the cluster changes size. Every key whose server changes has to be copied across the network, and until it is, every lookup for it misses. Pick a rule in the figure, then watch what one extra server does.</p>
+    <div data-figure="ch-assign"></div>
+    <p>The remainder rule fails because the divisor is part of every answer: change N and the remainder of almost every hash changes with it. A key stays put only when its hash happens to give the same remainder for N and N + 1, which is about one key in N + 1.</p>
+    <p>The ring removes N from the rule. Servers and keys are hashed onto the same circle, and a key belongs to the next server clockwise. A new server lands at one point and takes over the stretch just before it. Keys anywhere else on the circle still meet the same server first, so they stay where they are.</p>
+    <div data-figure="ch-scale"></div>
+    <p>The gap widens as the cluster grows: at ten servers, the remainder rule moves about 91% of the data for one new machine, while the ring moves about 9%. That is why systems such as Amazon Dynamo, Apache Cassandra and many caching clients place keys on a ring, usually with many points per server so that every machine gets a fair share.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module">
+// MakeMeClick engine: step-by-step explanatory figures.
+// One change per step, play stays inside the selected category, draw only when something changes.
+// Shared visual language: hairline strokes, fading grids, site palette, calm eased motion.
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const f2 = (x, n = 2) => (Math.abs(x) < .5 * 10 ** -n ? 0 : x).toFixed(n);
+const pad = (s, n) => String(s).padEnd(n);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+// KaTeX is optional. Without it, equations fall back to readable plain text.
+// Some chat viewers (Claude.ai artifacts) run KaTeX's script but block its stylesheet and fonts. Then render
+// native MathML, which browsers draw without any stylesheet.
+let mathOut = null;
+const katexStyled = () => {const p = document.createElement('span');p.className = 'katex';p.style.position = 'absolute';p.style.visibility = 'hidden';document.body.appendChild(p);const ok = /KaTeX/i.test(getComputedStyle(p).fontFamily);p.remove();return ok;};
+const tex = (s, display = false) => {
+  if (!globalThis.katex) return `<code class="fx-tex">${esc(s.replace(/\\htmlClass\{[^}]*\}/g, ''))}</code>`;
+  mathOut ??= katexStyled() ? 'htmlAndMathml' : 'mathml';
+  return globalThis.katex.renderToString(s, {displayMode: display, throwOnError: false, trust: true, strict: false, output: mathOut});
+};
+const P = pts => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+const poly = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}Z"${extra}/>`;
+const pline = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}"${extra}/>`;
+const seg = (a, b, cls, extra = '') => `<line class="${cls}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"${extra}/>`;
+const lab = (p, t, cls = 'fx-lab', dx = 0, dy = 0, extra = '') => `<text class="${cls}" x="${(p[0] + dx).toFixed(1)}" y="${(p[1] + dy).toFixed(1)}"${extra}>${t}</text>`;
+const dot = (p, cls = '') => `<circle class="fx-halo ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8"/><circle class="fx-dot ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6"/>`;
+const op = o => ` opacity="${Math.max(0, Math.min(1, o)).toFixed(3)}"`;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Orthographic camera. az turns about the vertical axis, el tilts the view down.
+// cam(p) gives [screenX, screenY, depth]; larger depth is farther. cam.view points from the scene to the viewer.
+function camera(az, el, scale, cx, cy) {
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const cam = ([x, y, z]) => {const X = x * ca - y * sa, Y = x * sa + y * ca;return [cx + scale * X, cy - scale * (z * ce + Y * se), Y * ce - z * se];};
+  cam.view = [-sa * ce, -ca * ce, se];
+  return cam;
+}
+
+// A height surface z = f(x, y) with depth: quads painted far to near, lit by their slope, fading into fog
+// toward the back. Returns SVG. opts: {x: [x0, x1], y: [y0, y1], n: [nx, ny], cls, fog (0..1), light}
+function surface(cam, f, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], [nx, ny] = opts.n || [20, 20];
+  const v = cam.view, L = norm(opts.light || [v[0] - .45, v[1] - .25, v[2] + .9]), quads = [];
+  let dmin = Infinity, dmax = -Infinity;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const xa = x0 + (x1 - x0) * i / nx, xb = x0 + (x1 - x0) * (i + 1) / nx, ya = y0 + (y1 - y0) * j / ny, yb = y0 + (y1 - y0) * (j + 1) / ny;
+    const w = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]].map(([x, y]) => [x, y, f(x, y)]);
+    const a = sub(w[2], w[0]), b = sub(w[3], w[1]), nrm = norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    const pts = w.map(cam), d = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+    dmin = Math.min(dmin, d);dmax = Math.max(dmax, d);
+    quads.push({pts, d, lit: Math.abs(dot3(nrm, L)), back: dot3(nrm, v) < 0});
+  }
+  const fog = opts.fog ?? .55, span = dmax - dmin || 1;
+  quads.sort((p, q) => q.d - p.d);
+  return `<g class="${opts.cls || 'fx-mesh fx-depth'}">` + batch(quads.map(q => {
+    const near = 1 - fog * (q.d - dmin) / span, lit = .35 + .65 * q.lit;
+    return {d: face(q.pts), fill: (q.back ? .035 : .05 + .13 * lit) * near, stroke: (.16 + .5 * lit) * near};
+  })) + '</g>';
+}
+
+// A closed polygon path with a fixed winding. Merged shapes must all wind the same way, or overlapping
+// pieces (the front and back of a bowl) cancel out under the nonzero fill rule and leave holes.
+function face(pts) {
+  let a = 0;for (let i = 0; i < pts.length; i++) {const p = pts[i], q = pts[(i + 1) % pts.length];a += p[0] * q[1] - q[0] * p[1];}
+  return P(a < 0 ? [...pts].reverse() : pts) + 'Z';
+}
+
+// Speed: draw many small shapes as a few paths. Items with (nearly) the same opacities share one <path>,
+// so a 500-quad surface costs about a dozen elements per frame. items: [{d, fill?, stroke?, opacity?}]
+function batch(items, cls = '', steps = 64) {
+  const q = v => v === undefined ? '' : (Math.round(v * steps) / steps).toFixed(3), groups = new Map();
+  for (const it of items) {const key = q(it.fill) + '|' + q(it.stroke) + '|' + q(it.opacity);if (!groups.has(key)) groups.set(key, []);groups.get(key).push(it.d);}
+  let out = '';
+  for (const [key, ds] of groups) {
+    const [f, s, o] = key.split('|'), style = (f ? `fill-opacity:${f};` : '') + (s ? `stroke-opacity:${s};` : '') + (o ? `opacity:${o};` : '');
+    if (o === '0.000' || (f === '0.000' && s === '0.000')) continue;
+    out += `<path${cls ? ` class="${cls}"` : ''} d="${ds.join('')}"${style ? ` style="${style}"` : ''}/>`;
+  }
+  return out;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => {const l = Math.hypot(...a) || 1;return [a[0] / l, a[1] / l, a[2] / l];};
+
+// Is a point on or above the height surface f hidden behind it? Marches toward the viewer and reports
+// whether the ray passes under the surface inside the domain. Use it to dim the hidden part of a path.
+function hidden(cam, f, p, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], reach = opts.reach ?? Math.hypot(x1 - x0, y1 - y0), n = opts.samples ?? 48, v = cam.view;
+  for (let i = 1; i <= n; i++) {
+    const t = reach * i / n, x = p[0] + v[0] * t, y = p[1] + v[1] * t, z = p[2] + v[2] * t;
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+    if (z < f(x, y) - (opts.eps ?? 1e-3)) return true;
+  }
+  return false;
+}
+// A 3D polyline that is solid where visible and faint where the surface hides it.
+function path3(cam, f, pts, cls = 'fx-curve', opts = {}) {
+  let out = '', run = [], was = null;
+  const flush = () => {if (run.length > 1) out += pline(run.map(cam), cls, was ? ' style="opacity:.22"' : '');};
+  for (const p of pts) {
+    const h = hidden(cam, f, p, opts);
+    if (was !== null && h !== was) {run.push(p);flush();run = [run[run.length - 2] ?? p];}
+    run.push(p);was = h;
+  }
+  flush();
+  return out;
+}
+
+// Move labels apart so they do not cover each other. labels: [{p: [x, y], t: 'text', size?}]
+// Returns the same labels with nudged positions; estimate widths from the font size.
+function spread(labels, opts = {}) {
+  const fs = opts.size ?? 13, gap = opts.gap ?? 2, placed = [];
+  const box = (l, y) => {const w = String(l.t).replace(/<[^>]+>/g, '').length * (l.size ?? fs) * .56, h = (l.size ?? fs) * 1.05, x = l.anchor === 'middle' ? l.p[0] - w / 2 : l.anchor === 'end' ? l.p[0] - w : l.p[0];return {x, y: y - h * .8, w, h};};
+  const hit = (a, b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+  return labels.map(l => {
+    let best = l.p[1];
+    for (let k = 0; k < 24; k++) {const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (fs * .55), b = box(l, l.p[1] + dy);if (!placed.some(q => hit(b, q))) {best = l.p[1] + dy;break;}}
+    placed.push(box(l, best));
+    return {...l, p: [l.p[0], best]};
+  });
+}
+
+// A grid that fades toward its edges through a radial mask.
+function fadeDefs(id) {return `<defs><radialGradient id="${id}g"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="${id}m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#${id}g)"/></mask></defs>`;}
+
+const icon = {
+  prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>',
+  next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3v10M10.5 3v10"/></svg>',
+  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg>'
+};
+const slider = (name, title, min, max, step, value) => `<label>${title}<output data-for="${name}">${value}</output><input name="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+const choice = (name, title, items) => `<label>${title}<select name="${name}">${items.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+
+let uid = 0, wantMore = false;
+// A render function calls again() while it runs a timed effect of its own.
+const again = () => {wantMore = true;};
+function figure(host, cfg) {
+  const id = 'fx' + (++uid), {W, H, steps} = cfg;
+  host.classList.add('fx');
+  host.tabIndex = 0;
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', cfg.title + '. Left and right arrows change the step, space plays or pauses.');
+  host.innerHTML = `<div class="fx-head">${(cfg.num ?? host.dataset.num) ? `<span class="fx-num">Figure ${cfg.num ?? host.dataset.num}</span>` : ''}<h3>${cfg.title}</h3></div>
+<div class="fx-stage"><p class="fx-caption" aria-live="polite"></p><svg class="fx-svg" viewBox="0 0 ${W} ${H}" role="img"></svg><pre class="fx-readout${cfg.readoutTop || cfg.readoutAt === 'top' ? ' fx-corner-top' : cfg.readoutAt === 'bottom' ? ' fx-corner-bottom' : ''}" aria-hidden="true"></pre></div>
+<div class="fx-eq"></div>
+<div class="fx-bar"><button type="button" class="fx-btn" data-act="prev" aria-label="Previous step">${icon.prev}</button><button type="button" class="fx-btn" data-act="play" aria-label="Pause">${icon.pause}</button><button type="button" class="fx-btn" data-act="next" aria-label="Next step">${icon.next}</button><ol class="fx-steps"></ol></div>
+${cfg.controls ? `<div class="fx-controls">${cfg.controls}</div>` : ''}
+<p class="fx-desc">${cfg.desc}</p>`;
+  // When the drawing is shown much smaller than its view box (a phone), scale label text up so it stays
+  // readable. Custom text classes can use calc(13px * var(--fx-ts, 1)) to follow along.
+  {const ratio = (host.clientWidth || W) / W;host.style.setProperty('--fx-ts', ratio < .72 ? Math.min(1.6, .8 / ratio).toFixed(2) : '1');}
+  const svg = host.querySelector('svg'), cap = host.querySelector('.fx-caption'), read = host.querySelector('.fx-readout'), eq = host.querySelector('.fx-eq'), playBtn = host.querySelector('[data-act=play]');
+  const s = {_push: 1, ...cfg.init}, t = {_push: 1, ...cfg.init};
+  cfg.tau = {_push: .9, ...cfg.tau};
+  let k = -1, playing = !reduce.matches, since = 0, last = 0, raf = 0, visible = false;
+  const sync = () => host.querySelectorAll('.fx-controls [name]').forEach(inp => {if (inp.name in t && document.activeElement !== inp) {inp.value = t[inp.name];} const o = host.querySelector(`output[data-for="${inp.name}"]`);if (o) o.textContent = cfg.format ? cfg.format(inp.name, inp.value) : inp.value;});
+  // Steps are grouped by a category select (cfg.groupBy, or the first select whose value the steps change).
+  // Prev, next, play and the step dots stay inside the category that is currently selected.
+  const selects = [...(cfg.controls || '').matchAll(/<select name="(\w+)"/g)].map(m => m[1]);
+  const gkey = cfg.groupBy === false ? null : cfg.groupBy ?? selects.find(n => new Set(steps.map((_, i) => String(cumulative(i)[n]))).size > 1);
+  function cumulative(i) {const st = {...cfg.init};for (let j = 0; j <= i; j++) Object.assign(st, steps[j].to);return st;}
+  const groups = steps.map((_, i) => gkey ? String(cumulative(i)[gkey]) : '');
+  host.dataset.group = gkey || '';
+  let list = steps.map((_, i) => i), group = null;
+  const pinned = {};  // other selects the reader chose stay as chosen while stepping
+  const setGroup = g => {
+    if (g === group) return;group = g;list = steps.map((_, i) => i).filter(i => !gkey || groups[i] === g);
+    host.querySelector('.fx-steps').innerHTML = list.map((i, n) => `<li><button type="button" data-step="${i}" aria-label="Step ${n + 1}: ${steps[i].caption}"></button></li>`).join('');
+    host.querySelector('.fx-bar').hidden = list.length < 2;
+  };
+  const move = d => {const n = list.indexOf(k);go(list[((n < 0 ? 0 : n + d) % list.length + list.length) % list.length]);};
+  const go = i => {
+    k = (i + steps.length) % steps.length;since = 0;clearTimeout(timer);timer = 0;
+    // Every step is the initial state plus steps 1..k, so jumping to any step lands in the same place.
+    for (const key in cfg.init) if (typeof cfg.init[key] !== 'object') t[key] = cfg.init[key];
+    for (let j = 0; j <= k; j++) Object.assign(t, steps[j].to);
+    Object.assign(t, pinned);
+    // Camera push: the step that answers the question can lean in a little. push: true or a scale like 1.08.
+    t._push = steps[k].push === true ? 1.06 : steps[k].push || 1;capDirty = true;
+    setGroup(groups[k]);
+    cap.textContent = steps[k].caption;svg.setAttribute('aria-label', steps[k].caption);
+    host.querySelectorAll('.fx-steps button').forEach(b => b.toggleAttribute('aria-current', +b.dataset.step === k));
+    if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);
+    sync();kick();
+  };
+  const setPlay = p => {playing = p;clearTimeout(timer);timer = 0;playBtn.innerHTML = p ? icon.pause : icon.play;playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play');since = 0;kick();};
+  let timer = 0, dirty = true;
+  // The camera push never pushes a label out of frame: the scale is capped by the labels' room to grow.
+  let pushCap = Infinity, capDirty = true;
+  const pushed = (body, k, px, py) => `<g transform="translate(${px} ${py}) scale(${k.toFixed(4)}) translate(${-px} ${-py})">${body}</g>`;
+  const capFor = (px, py) => {let cap = Infinity;for (const t of svg.querySelectorAll('g[transform] text')) {let b;try {b = t.getBBox();} catch {continue;}if (!b.width) continue;
+    for (const [v, lo, hi, c] of [[b.x, 0, W, px], [b.x + b.width, 0, W, px], [b.y, 0, H, py], [b.y + b.height, 0, H, py]]) {const d = v - c;if (d > 1e-6) cap = Math.min(cap, (hi - 2 - c) / d);else if (d < -1e-6) cap = Math.min(cap, (lo + 2 - c) / d);}}
+    return Math.max(1, cap);};
+  const draw = () => {wantMore = false;const [px, py] = cfg.pushAt || [W / 2, H / 2], body = cfg.render(s, id);let k = Math.min(s._push ?? 1, pushCap);
+    svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);
+    // Measuring labels forces layout, so do it once per step, not every frame.
+    if (k - 1 > 1e-3 && capDirty) {capDirty = false;const cap = capFor(px, py);if (cap < k - 1e-4) {pushCap = cap;k = cap;svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);}}read.textContent = cfg.readout(s);const more = wantMore;wantMore = false;return more;};
+  const frame = now => {
+    raf = 0;const dt = Math.min(.05, last ? (now - last) / 1000 : 0);last = now;
+    let moving = false;
+    for (const key in t) {
+      if (typeof t[key] !== 'number') {if (s[key] !== t[key]) {s[key] = t[key];dirty = true;}continue;}
+      if (typeof s[key] !== 'number' || !Number.isFinite(s[key])) {s[key] = t[key];dirty = true;continue;}
+      const tau = reduce.matches ? 0 : (cfg.tau?.[key] ?? .35), d = t[key] - s[key];
+      if (d === 0) continue;
+      // Snap once the remaining gap is invisible, relative to the size of the value.
+      if (!tau || Math.abs(d) < 5e-4 * Math.max(1, Math.abs(t[key]))) s[key] = t[key];else {s[key] += d * (1 - Math.exp(-dt / tau));moving = true;}
+      dirty = true;
+    }
+    // Draw only when something changed; a figure may ask for more frames for its own timed effects.
+    let more = false;
+    if (dirty) {dirty = false;more = draw();}
+    if (playing) {since += dt;if (since > (steps[k].hold ?? 3.4) + 1.5) {move(1);return;}}
+    if (moving || more) {if (more) dirty = true;raf = requestAnimationFrame(frame);return;}
+    last = 0;
+    // Settled: wait for the next step with a timer instead of drawing frames.
+    if (playing && visible) {clearTimeout(timer);timer = setTimeout(() => {timer = 0;if (playing && visible) move(1);}, Math.max(0, (steps[k].hold ?? 3.4) - since) * 1000);}
+  };
+  function kick() {dirty = true;if (!raf && visible) {last = 0;raf = requestAnimationFrame(frame);}}
+  const setVisible = v => {visible = v && !document.hidden;if (visible) kick();else {clearTimeout(timer);timer = 0;if (raf) {cancelAnimationFrame(raf);raf = 0;}}};
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button');if (!b) return;
+    if (b.dataset.act === 'play') setPlay(!playing);
+    else if (b.dataset.act === 'prev') {setPlay(false);move(-1);}
+    else if (b.dataset.act === 'next') {setPlay(false);move(1);}
+    else if (b.dataset.step) {setPlay(false);go(+b.dataset.step);}
+  });
+  host.addEventListener('input', e => {const n = e.target.name;if (!n) return;
+    if (gkey && n === gkey) {for (const key in pinned) delete pinned[key];const first = groups.indexOf(String(e.target.value));if (first >= 0) {go(first);setPlay(!reduce.matches && list.length > 1);return;}setGroup(String(e.target.value));}
+    if (e.target.tagName === 'SELECT' && n !== gkey) pinned[n] = e.target.value;
+    setPlay(false);const v = e.target.type === 'range' ? +e.target.value : e.target.value;t[n] = v;cfg.onInput?.(t, n, v);if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);sync();kick();});
+  host.addEventListener('keydown', e => {
+    if (e.target.matches('input,select')) return;
+    if (e.key === 'ArrowRight') {setPlay(false);move(1);e.preventDefault();}
+    else if (e.key === 'ArrowLeft') {setPlay(false);move(-1);e.preventDefault();}
+    else if (e.key === ' ' && e.target === host) {setPlay(!playing);e.preventDefault();}
+  });
+  if (cfg.rotate) {
+    let drag = null;
+    svg.addEventListener('pointerdown', e => {drag = {x: e.clientX, y: e.clientY, az: t.az, el: t.el};svg.setPointerCapture(e.pointerId);setPlay(false);});
+    svg.addEventListener('pointermove', e => {if (!drag) return;const [a0, a1, e0, e1] = cfg.rotate;t.az = Math.max(a0, Math.min(a1, drag.az + (e.clientX - drag.x) / 160));t.el = Math.max(e0, Math.min(e1, drag.el + (e.clientY - drag.y) / 220));kick();});
+    svg.addEventListener('pointerup', () => drag = null);
+    svg.classList.add('fx-rotatable');
+  }
+  let inView = false;
+  new IntersectionObserver(entries => {inView = entries[entries.length - 1].isIntersecting;setVisible(inView);}, {rootMargin: '120px 0px'}).observe(host);
+  document.addEventListener('visibilitychange', () => setVisible(inView));
+  reduce.addEventListener?.('change', () => setPlay(false));
+  playBtn.innerHTML = playing ? icon.pause : icon.play;
+  go(0);
+  draw();
+}
+
+
+// Figures live in separate modules named by data-module. A module is fetched and mounted
+// only when its figure comes within reach of the viewport, so long posts stay light.
+const figures = {}, loading = {}, ready = () => document.readyState !== 'loading';
+const HASH = '__FX_HASHES__';
+const hashes = HASH.startsWith('{') ? JSON.parse(HASH) : {};
+let numbered = false;
+function number() {if (numbered) return;numbered = true;document.querySelectorAll('[data-figure]').forEach((el, i) => {if (!el.dataset.num) el.dataset.num = i + 1;});}
+// Narrow containers get a compact layout: figures read compact(host) and lay out for a phone.
+// Crossing the breakpoint (rotating a phone, resizing a window) remounts the figure.
+const compact = host => (host.clientWidth || innerWidth) < 520;
+function mount(el) {
+  const fn = figures[el.dataset.figure];if (!fn || el.dataset.mounted || !ready()) return;
+  el.dataset.mounted = 1;const was = compact(el);fn(el);
+  if (!globalThis.ResizeObserver) return;
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => {if (compact(el) === was || !el.isConnected) return;ro.disconnect();const n = el.cloneNode(false);delete n.dataset.mounted;el.replaceWith(n);mount(n);}));
+  ro.observe(el);
+}
+function load(el) {
+  const mod = el.dataset.module;
+  if (mod && !loading[mod]) loading[mod] = import(`./${mod}.js${hashes[mod + '.js'] ? '?v=' + hashes[mod + '.js'] : ''}`);
+  (loading[mod] || Promise.resolve()).then(() => mount(el));
+}
+export function register(name, fn) {figures[name] = fn;document.querySelectorAll(`[data-figure="${name}"][data-near]`).forEach(mount);}
+const FX = {register, figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+globalThis.FX = FX;
+function start() {
+  number();
+  const io = new IntersectionObserver(entries => entries.forEach(e => {if (e.isIntersecting) {io.unobserve(e.target);e.target.dataset.near = 1;load(e.target);}}), {rootMargin: '800px 0px'});
+  document.querySelectorAll('[data-figure]').forEach(el => io.observe(el));
+}
+if (ready()) start();else addEventListener('DOMContentLoaded', start, {once: true});
+export {figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+
+</script>
+<script type="module">
+// Why does consistent hashing move so few keys when a server joins?
+const {register, figure, seg, lab, dot, op, lerp, slider, choice} = globalThis.FX;
+
+// The model. hash(): 32-bit FNV-1a followed by the MurmurHash3 finaliser, so similar names spread out.
+const hash = s => {
+  let h = 0x811c9dc5;
+  for (let i = 0;i < s.length;i++) {h ^= s.charCodeAt(i);h = Math.imul(h, 0x01000193) >>> 0;}
+  h ^= h >>> 16;h = Math.imul(h, 0x85ebca6b) >>> 0;h ^= h >>> 13;h = Math.imul(h, 0xc2b2ae35) >>> 0;h ^= h >>> 16;
+  return h >>> 0;
+};
+const unit = s => hash(s) / 2 ** 32;                                   // position on the ring, 0..1 clockwise from the top
+const servers = n => Array.from({length: n}, (_, i) => 'cache-' + String.fromCharCode(65 + i));
+const LETTER = name => name.slice(-1);
+// Owner on a ring: the first server point at or clockwise after the key.
+function ringOwner(points, kp) {                                       // points: sorted [{pos, server}]
+  for (const pt of points) if (pt.pos >= kp) return pt.server;
+  return points[0].server;
+}
+const ringPoints = (names, vnodes = 1) => names.flatMap(s => Array.from({length: vnodes}, (_, v) => ({pos: unit(vnodes === 1 ? s : `${s}#${v}`), server: s}))).sort((a, b) => a.pos - b.pos);
+const modOwner = (k, n) => hash(k) % n;
+
+const KEYS = Array.from({length: 36}, (_, i) => 'user:' + (1000 + i * 37));
+// For n servers growing to n + 1: who owns each key before and after, under both schemes.
+function plan(n) {
+  const before = ringPoints(servers(n)), after = ringPoints(servers(n + 1)), newcomer = servers(n + 1)[n];
+  const keys = KEYS.map(k => {
+    const p = unit(k), mb = modOwner(k, n), ma = modOwner(k, n + 1), rb = ringOwner(before, p), ra = ringOwner(after, p);
+    return {k, p, mb, ma, rb, ra, modMoved: mb !== ma, ringMoved: rb !== ra};
+  });
+  // The newcomer owns the arc from the previous point (clockwise) up to itself.
+  const np = unit(newcomer), prev = [...after].reverse().find(pt => pt.pos < np) ?? after[after.length - 1];
+  const arc = ((np - prev.pos) % 1 + 1) % 1, next = after.find(pt => pt.pos > np) ?? after[0];
+  return {keys, newcomer, np, prevPos: prev.pos, arc, loser: next.server, modMoved: keys.filter(x => x.modMoved).length, ringMoved: keys.filter(x => x.ringMoved).length};
+}
+// Checked: with 4 servers growing to 5, 27 of 36 keys move under mod N and 7 of 36 on the ring.
+
+if (!document.getElementById('ch-style')) {
+  const st = document.createElement('style');st.id = 'ch-style';
+  st.textContent = `
+.fx .ch-key{fill:var(--mmc-muted)}
+.fx .ch-key.on{fill:var(--mmc-accent)}
+.fx .ch-srv{fill:var(--mmc-bg);stroke:var(--mmc-text);stroke-width:1.1}
+.fx .ch-srv.new{stroke:var(--mmc-accent);stroke-width:1.5}
+.fx .ch-name{font-family:var(--mmc-serif);font-size:14px;fill:var(--mmc-text)}
+.fx .ch-name.new{fill:var(--mmc-accent)}
+.fx .ch-ring{fill:none;stroke:var(--mmc-line);stroke-width:1.2}
+.fx .ch-arc{fill:none;stroke:var(--mmc-accent);stroke-width:5;stroke-linecap:round;stroke-opacity:.35}
+.fx .ch-trace{fill:none;stroke:var(--mmc-second);stroke-width:2;stroke-linecap:round}
+.fx .ch-trail{stroke:var(--mmc-accent);stroke-width:.7;stroke-opacity:.45}
+.fx .ch-big{font-family:var(--mmc-serif);font-size:20px;fill:var(--mmc-accent)}
+.fx .ch-note{font-family:var(--mmc-serif);font-style:italic;font-size:13px;fill:var(--mmc-muted)}
+.fx .ch-col{stroke:var(--mmc-grid);stroke-width:1}
+.fx .ch-pt{fill:var(--mmc-accent)}
+.fx .ch-pt.b{fill:var(--mmc-second)}`;
+  document.head.appendChild(st);
+}
+const mid = ' text-anchor="middle"';
+
+register('ch-assign', host => {
+  const narrow = host.clientWidth < 520;
+  const top = narrow ? 34 : 0, W = narrow ? 460 : 640, H = 460 + top;
+  const plans = {};for (let n = 2;n <= 7;n++) plans[n] = plan(n);
+  // Ring geometry: 0 at the top, clockwise.
+  const cx = W / 2, cy = 236, R = narrow ? 138 : 150;
+  const at = (t, r = R) => [cx + r * Math.sin(2 * Math.PI * t), cy - r * Math.cos(2 * Math.PI * t)];
+  const arcPath = (t0, t1, r = R) => {const d = ((t1 - t0) % 1 + 1) % 1, a = at(t0, r), b = at(t0 + d, r);return `M${a[0].toFixed(1)},${a[1].toFixed(1)}A${r},${r} 0 ${d > .5 ? 1 : 0} 1 ${b[0].toFixed(1)},${b[1].toFixed(1)}`;};
+  // An example key for the "clockwise" step: the one with the longest walk to its owner, among short-ish walks.
+  const example = n => {const P = plans[n], pts = ringPoints(servers(n));
+    const back = x => Math.min(...pts.map(pt => ((x.p - pt.pos) % 1 + 1) % 1));
+    return P.keys.map(x => {const owner = pts.find(pt => pt.server === x.rb);return {x, walk: ((owner.pos - x.p) % 1 + 1) % 1, back: back(x)};}).filter(e => e.walk > .04 && e.walk < .2 && e.back > .06).sort((a, b) => (b.back + b.walk) - (a.back + a.walk))[0];};
+  figure(host, {
+    W, H,
+    title: 'Adding one server: remap almost everything, or almost nothing',
+    desc: 'Thirty-six keys and a real 32-bit hash. With hash mod N, a key’s server depends on N itself, so changing N reshuffles roughly N out of every N + 1 keys. On the ring, a key depends only on the nearest server clockwise, so a newcomer can only take keys from the arc it lands in. One point per server makes arcs uneven, so the share the newcomer takes varies; real systems give each server many points (virtual nodes) to even it out, as the next figure shows.',
+    controls: choice('mode', 'Placement rule', [['mod', 'hash(key) mod N'], ['ring', 'Hash ring']]) + slider('n', 'Servers before the new one', 2, 7, 1, 4),
+    init: {mode: 'mod', n: 4, place: 0, add: 0, move: 0, mark: 0, trace: 0},
+    tau: {n: .01, move: .9, add: .6, trace: .9},
+    steps: [
+      {caption: 'Each key goes to server number hash(key) mod N.', to: {mode: 'mod', place: 1, add: 0, move: 0, mark: 0, trace: 0}, hold: 3},
+      {caption: 'Add one server. The rule becomes hash(key) mod (N + 1).', to: {add: 1}, hold: 2.4},
+      {caption: 'Almost every key gets a new server number and has to move.', to: {move: 1}, hold: 3.2},
+      {caption: 'Count them: about N out of every N + 1 keys moved.', to: {mark: 1}, push: true, hold: 5},
+      {caption: 'Hash servers and keys onto the same circle.', to: {mode: 'ring', place: 1, add: 0, move: 0, mark: 0, trace: 0}, hold: 3},
+      {caption: 'A key belongs to the first server clockwise from it.', to: {trace: 1}, hold: 3.4},
+      {caption: 'Add a server. It lands at one spot on the circle.', to: {add: 1}, hold: 2.6},
+      {caption: 'Only the keys in its arc change owner. Everything else stays.', to: {move: 1, mark: 1}, push: true, hold: 5}
+    ],
+    format: (name, v) => name === 'n' ? String(Math.round(+v)) : v,
+    equation: (k, t) => t.mode === 'mod'
+      ? (k < 1 ? '\\text{server} = h(\\text{key}) \\bmod N' : '\\text{server} = h(\\text{key}) \\bmod \\htmlClass{fx-a}{(N+1)}')
+      : '\\text{server} = \\text{first server clockwise from } h(\\text{key})',
+    readout: s => {
+      const n = Math.round(s.n), P = plans[n], ring = s.mode === 'ring';
+      const moved = ring ? P.ringMoved : P.modMoved;
+      return `servers  ${n} → ${n + 1}\nmoved    ${s.mark > .5 ? `${moved} of 36` : '…'}\n` + (ring ? `new arc  ${s.add > .5 ? (P.arc * 100).toFixed(0) + '% of circle' : '…'}\nshare    1/(N+1) = ${(100 / (n + 1)).toFixed(0)}%` : `share    N/(N+1) = ${(100 * n / (n + 1)).toFixed(0)}%`);
+    },
+    render: s => {
+      const n = Math.round(s.n), P = plans[n], o = [];
+      if (s.mode === 'mod') {
+        // Fixed slots for n + 1 servers; the last one is empty until it is added.
+        const m = narrow ? 34 : 50, colW = (W - 2 * m) / (n + 1), colX = j => m + colW * (j + .5);
+        const sp = Math.min(16, colW / 3.4), y0 = 162;
+        // Within a column: keys that stay first, so they keep their spot when others leave or arrive.
+        const slot = (col, list, x) => {const ks = list.filter(z => z[col] === x[col]);const stay = ks.filter(z => !z.modMoved), go = ks.filter(z => z.modMoved);return [...stay, ...go].indexOf(x);};
+        const posOf = (col, x) => {const i = slot(col, P.keys, x), j = x[col];return [colX(j) + ((i % 3) - 1) * sp, y0 + Math.floor(i / 3) * sp];};
+        for (let j = 0;j <= n;j++) {
+          const isNew = j === n, a = isNew ? s.add : 1, x = colX(j);
+          o.push(`<g${op(a * s.place)}>` + seg([x, 132], [x, 330], 'ch-col') + `<rect class="ch-srv${isNew ? ' new' : ''}" x="${x - colW * .36}" y="92" width="${colW * .72}" height="30" rx="5"/>` + lab([x, 112], (narrow ? '' : 'server ') + j, `ch-name${isNew ? ' new' : ''}`, 0, 0, mid) + '</g>');
+        }
+        const ease = s.move;
+        for (const x of P.keys) {
+          const b = posOf('mb', x), a = posOf('ma', x), p = [lerp(b[0], a[0], ease), lerp(b[1], a[1], ease)];
+          if (x.modMoved && ease > .02 && ease < .98) o.push(seg(b, a, 'ch-trail', op(Math.sin(Math.PI * ease))));
+          const on = x.modMoved && s.move > .5;
+          o.push(`<circle class="ch-key${on ? ' on' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${on ? 4 : 3.4}"${op((on || s.mark < .5 ? 1 : .35) * s.place)}/>`);
+        }
+        o.push(`<g${op(s.mark)}>` + lab([W / 2, 380], `${P.modMoved} of 36 keys moved`, 'ch-big', 0, 0, mid) + lab([W / 2, 406], 'each one has to be copied to its new server', 'ch-note', 0, 0, mid) + '</g>');
+      } else {
+        const before = ringPoints(servers(n)), ex = example(n);
+        o.push(`<circle class="ch-ring" cx="${cx}" cy="${cy}" r="${R}"/>`);
+        o.push(seg(at(0, R - 4), at(0, R + 4), 'fx-axis'), lab(at(0, R - 34), 'hash 0', 'ch-note', 0, 4, mid));
+        // The newcomer's arc: everything it can take.
+        if (s.add > .01) o.push(`<path class="ch-arc" d="${arcPath(P.prevPos, P.np)}"${op(s.add)}/>`);
+        // Example: walk clockwise from one key to its server.
+        if (ex && s.trace > .01 && s.add < .5) {
+          o.push(`<path class="ch-trace" d="${arcPath(ex.x.p, ex.x.p + ex.walk * s.trace, R + 12)}"${op(1 - s.add * 2)}/>`);
+          const tip = at(ex.x.p + ex.walk * s.trace, R + 12), q = at(ex.x.p + ex.walk * s.trace - .004, R + 12), d = [tip[0] - q[0], tip[1] - q[1]], L = Math.hypot(...d) || 1, u = [d[0] / L, d[1] / L], v = [-u[1], u[0]];
+          o.push(`<path class="fx-head-b" d="M${tip[0] + u[0] * 4},${tip[1] + u[1] * 4}L${tip[0] - u[0] * 5 + v[0] * 4},${tip[1] - u[1] * 5 + v[1] * 4}L${tip[0] - u[0] * 5 - v[0] * 4},${tip[1] - u[1] * 5 - v[1] * 4}Z"${op(1 - s.add * 2)}/>`);
+        }
+        for (const x of P.keys) {
+          const on = x.ringMoved && s.mark > .5, p = at(x.p, R - 12);
+          o.push(`<circle class="ch-key${on ? ' on' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${on ? 4 : 3.4}"${op(s.place * (on || s.mark < .5 ? 1 : .45))}/>`);
+          if (ex && x === ex.x && s.trace > .01 && s.add < .5) o.push(`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="7" fill="none" stroke="var(--mmc-second)" stroke-width="1.2"${op(s.trace * (1 - s.add * 2))}/>`);
+        }
+        const square = (pos, name, cls, a, r = R) => {const p = at(pos, r), t = at(pos, r + 24);return `<g${op(a)}><rect class="ch-srv${cls}" x="${(p[0] - 7).toFixed(1)}" y="${(p[1] - 7).toFixed(1)}" width="14" height="14" rx="2"/>` + lab([t[0], t[1] + 5], LETTER(name), `ch-name${cls}`, 0, 0, mid) + '</g>';};
+        for (const pt of before) o.push(square(pt.pos, pt.server, '', s.place));
+        if (s.add > .01) o.push(square(P.np, P.newcomer, ' new', s.add, R + 30 * (1 - s.add)));
+        // Only one server loses keys: the next one clockwise after the newcomer.
+        o.push(`<g${op(s.mark)}>` + lab([cx, cy - 6], `${P.ringMoved} of 36`, 'ch-big', 0, 0, mid) + lab([cx, cy + 18], `keys moved, all from ${LETTER(P.loser)} to ${LETTER(P.newcomer)}`, 'ch-note', 0, 0, mid) + '</g>');
+      }
+      return `<g transform="translate(0,${top})">${o.join('')}</g>`;
+    }
+  });
+});
+
+register('ch-scale', host => {
+  const narrow = host.clientWidth < 520;
+  const top = narrow ? 34 : 0, W = narrow ? 460 : 640, H = 360 + top;
+  const x0 = 56, x1 = W - 30, y0 = 300, y1 = 40, NMAX = 10;
+  const X = n => x0 + (x1 - x0) * (n - 1) / (NMAX - 1), Y = f => y0 - (y0 - y1) * f;
+  // 1,000 keys, the cluster grows from n to n + 1 servers for n = 1..10. Counted, not estimated.
+  const keys = Array.from({length: 1000}, (_, i) => 'user:' + i);
+  const modFrac = [], ringFrac = {1: [], 10: [], 100: []};
+  for (let n = 1;n <= NMAX;n++) {
+    modFrac.push(keys.filter(k => modOwner(k, n) !== modOwner(k, n + 1)).length / keys.length);
+    for (const vn of [1, 10, 100]) {
+      const b = ringPoints(servers(n), vn), a = ringPoints(servers(n + 1), vn);
+      ringFrac[vn].push(keys.filter(k => ringOwner(b, unit(k)) !== ringOwner(a, unit(k))).length / keys.length);
+    }
+  }
+  figure(host, {
+    W, H,
+    pushAt: [300, 180], title: 'The gap grows with the cluster',
+    desc: 'Each point counts how many of 1,000 keys change server when one more server joins a cluster of N. The dashed curves are the averages you would expect: N/(N + 1) for hash mod N and 1/(N + 1) for the ring. With one point per server the ring is uneven and its counts scatter; with many virtual nodes per server they settle onto 1/(N + 1).',
+    controls: choice('vn', 'Points per server on the ring', [['100', '100 (virtual nodes)'], ['10', '10'], ['1', '1']]),
+    groupBy: false,
+    init: {vn: '100', m: 0, r: 0, ref: 0},
+    tau: {m: 1.3, r: 1.3},
+    steps: [
+      {caption: 'Grow a cluster one server at a time and count the keys that move.', to: {m: 0, r: 0, ref: 0}, hold: 2.2},
+      {caption: 'Hash mod N: every new server reshuffles most of the keys.', to: {m: 1}, hold: 3.2},
+      {caption: 'Ring: every new server takes only its own share.', to: {r: 1}, push: 1.03, hold: 3.4},
+      {caption: 'The expected shares: N/(N + 1) against 1/(N + 1).', to: {ref: 1}, hold: 5}
+    ],
+    format: (n, v) => v,
+    equation: k => k < 3 ? '\\text{moved fraction when } N \\to N+1' : '\\text{mod } N:\\ \\htmlClass{fx-b}{\\tfrac{N}{N+1}} \\qquad \\text{ring:}\\ \\htmlClass{fx-a}{\\tfrac{1}{N+1}}',
+    readout: s => {const rf = ringFrac[s.vn];return `N = 10 → 11\nmod N  ${(modFrac[9] * 100).toFixed(1)}% moved\nring   ${(rf[9] * 100).toFixed(1)}% moved`;},
+    render: (s, id) => {
+      const o = [];let gr = '';
+      for (let f = 0;f <= 1.001;f += .25) gr += seg([x0, Y(f)], [x1, Y(f)], 'fx-grid');
+      for (let n = 1;n <= NMAX;n++) gr += seg([X(n), y0], [X(n), y1], 'fx-grid');
+      o.push(`<g mask="url(#${id}m)">${gr}</g>`, seg([x0, y0], [x1, y0], 'fx-axis'), seg([x0, y0], [x0, y1 - 8], 'fx-axis'));
+      for (const f of [0, .5, 1]) o.push(lab([x0 - 8, Y(f) + 4], `${f * 100}%`, 'fx-tick', 0, 0, ' text-anchor="end"'));
+      for (const n of [1, 4, 7, 10]) o.push(lab([X(n), y0 + 18], n, 'fx-tick', 0, 0, mid));
+      o.push(lab([x1, y0 + 36], 'servers before one joins, N', 'fx-lab', 0, 0, ' text-anchor="end"'), lab([x0 + 8, y1 - 14], 'keys moved', 'fx-lab'));
+      if (s.ref > .01) {
+        const ns = Array.from({length: 91}, (_, i) => 1 + i * (NMAX - 1) / 90);
+        o.push(`<path class="fx-ref" d="M${ns.map(n => `${X(n).toFixed(1)},${Y(n / (n + 1)).toFixed(1)}`).join('L')}"${op(s.ref)}/>`);
+        o.push(`<path class="fx-ref" d="M${ns.map(n => `${X(n).toFixed(1)},${Y(1 / (n + 1)).toFixed(1)}`).join('L')}"${op(s.ref)}/>`);
+      }
+      const series = (vals, cls, t, label, dy) => {
+        const shown = Math.min(vals.length, Math.floor(t * vals.length + 1e-6));
+        let out = '';
+        for (let i = 0;i < shown;i++) out += `<circle class="ch-pt${cls}" cx="${X(i + 1).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="4"/>`;
+        if (shown === vals.length) out += lab([X(6.5), (Y(vals[5]) + Y(vals[6])) / 2 + dy], label, `fx-lab ${cls ? 'fx-b' : 'fx-a'}`, 0, 0, mid);
+        return out;
+      };
+      o.push(series(modFrac, ' b', s.m, 'hash mod N', -16));
+      o.push(series(ringFrac[s.vn], '', s.r, 'ring', 26));
+      return `<g transform="translate(0,${top})">${o.join('')}</g>`;
+    }
+  });
+});
+
+</script>
+</body>
+</html>

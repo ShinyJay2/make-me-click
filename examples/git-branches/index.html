@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What is a Git branch, really? | MakeMeClick</title>
+<meta name="description" content="A branch is a name that points at one commit. Committing moves that name forward, creating a branch writes a new name, and nothing is ever copied. HEAD just says which name you are on.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Git</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>What is a Git branch, really?</h1>
+  <p class="mmc-gist">A branch is a name that points at one commit. Committing moves that name forward, creating a branch writes a new name, and nothing is ever copied. HEAD just says which name you are on.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>Git history is a chain of commits. Each commit is a full snapshot of the project, and it records the commit it was built on, its parent. Follow the parents backwards and you get the whole history. A branch is not a folder or a copy of that chain. It is a small file holding one commit hash.</p>
+    <div data-figure="git-pointers"></div>
+    <p>That is why creating a branch is instant at any repository size: Git writes about 41 bytes. Switching branches rewrites your working files to match the commit the label points at, and moves HEAD. The commit graph itself never changes when you branch or switch.</p>
+    <p>Bringing work back together is also about labels. When one branch is simply ahead, Git moves the other label up. When history has forked, it either records a commit with two parents, or rebases: it builds new commits that make the history a straight line.</p>
+    <div data-figure="git-integrate"></div>
+    <p>Rebase is the only one of the three that creates commits with new hashes for work that already existed. That is why rewriting a branch other people have already pulled causes trouble: their copy still points at the originals.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

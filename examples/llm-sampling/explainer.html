@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does an LLM pick the next word? | MakeMeClick</title>
+<meta name="description" content="It doesn’t pick it outright. The model scores every word it knows, turns the scores into probabilities, optionally trims the unlikely tail, and then rolls a weighted die. Temperature and top-p change the die, not the model.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<style>
+/* MakeMeClick engine styles. Theme with the --mmc-* tokens; everything else follows them. */
+:root{--mmc-bg:#ffffff;--mmc-text:#16141f;--mmc-muted:#6a6779;--mmc-line:#e4e2ec;--mmc-accent:#4b2cd6;--mmc-second:#19747b;--mmc-grid:#e4e2ec;
+--mmc-serif:Newsreader,Georgia,'Times New Roman',serif;--mmc-ui:Inter,'Helvetica Neue',Arial,sans-serif;--mmc-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}}
+:root[data-theme=dark]{--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}
+.fx{--fx-mono:var(--mmc-mono);margin:64px 0 72px;outline:none}
+html[data-theme=dark] .fx{--viz-secondary:#73c6c1}
+.fx:focus-visible{outline:1px solid var(--mmc-muted);outline-offset:8px}
+.fx-head{margin-bottom:10px}
+.fx-num{display:block;font:600 11px var(--mmc-ui,Arial,sans-serif);letter-spacing:.16em;text-transform:uppercase;color:var(--mmc-muted);margin-bottom:6px}
+.fx-head h3{font-family:var(--mmc-serif,Georgia,serif);font-size:24px;font-weight:400;margin:0}
+.fx-stage{position:relative;border-top:1px solid var(--mmc-line);border-bottom:1px solid var(--mmc-line)}
+.fx-caption{margin:12px 0 4px;min-height:1.3em;font-family:var(--mmc-serif,Georgia,serif);font-size:17px;line-height:1.3;color:var(--mmc-text)}
+.fx-svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none}
+.fx-rotatable{cursor:grab}.fx-rotatable:active{cursor:grabbing}
+.fx-readout{display:block;width:max-content;max-width:100%;margin:2px 0 10px auto;padding:0;background:none!important;border:0!important;font:11.5px/1.55 var(--fx-mono);color:var(--mmc-muted);white-space:pre;pointer-events:none}
+.fx-eq{min-height:56px;font-size:15px;color:var(--mmc-text);overflow-x:auto;overflow-y:hidden}
+.fx-eq .katex-display{margin:14px 0 4px}
+.fx-eq .fx-a{color:var(--mmc-accent)}.fx-eq .fx-b{color:var(--mmc-second)}
+.fx-bar{display:flex;align-items:center;gap:4px;margin:6px 0 10px}
+.fx-btn{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--mmc-line);border-radius:50%;background:none;color:var(--mmc-text);cursor:pointer;padding:0}
+.fx-btn:hover{border-color:var(--mmc-muted)}
+.fx-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fx-btn[data-act=play] svg path[d^="M5 3v10"]{fill:currentColor}
+.fx-steps{display:flex;gap:2px;list-style:none;margin:0 0 0 10px;padding:0}
+.fx-steps li{margin:0!important}
+.fx-steps button{display:block;width:22px;height:22px;border:0;background:none;padding:0;cursor:pointer;position:relative}
+.fx-steps button::after{content:'';position:absolute;left:4px;right:4px;top:10px;height:1.5px;border-radius:1px;background:var(--mmc-line);transition:background .3s}
+.fx-steps button[aria-current]::after{background:var(--mmc-accent)}
+.fx-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 22px;padding:12px 0 14px;border-bottom:1px solid var(--mmc-line)}
+.fx-controls label{display:block;font:500 13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text)}
+.fx-controls output{float:right;font:12px var(--fx-mono);color:var(--mmc-accent)}
+.fx-controls input[type=range]{display:block;width:100%;margin:10px 0 0;accent-color:var(--mmc-accent)}
+.fx-controls select{display:block;width:100%;margin-top:7px;padding:7px 8px;font:13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text);background:transparent;border:1px solid var(--mmc-line);border-radius:4px}
+.fx-desc{font-size:15px;line-height:1.65;color:var(--mmc-muted);margin:14px 0 0}
+/* drawing */
+.fx-svg *{vector-effect:non-scaling-stroke}
+.fx-grid{stroke:var(--mmc-grid);stroke-width:.7}
+.fx-axis{stroke:var(--mmc-muted);stroke-width:.9;opacity:.8}
+.fx-lab{font-family:var(--mmc-serif,Georgia,serif);font-style:italic;font-size:calc(15px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-tick{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(12px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-op{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(18px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-lab.fx-a{fill:var(--mmc-accent)}.fx-lab.fx-b,.fx-tick.fx-b{fill:var(--mmc-second)}
+.fx-mesh path{fill:var(--mmc-accent);fill-opacity:.07;stroke:var(--mmc-accent);stroke-opacity:.38;stroke-width:.55;stroke-linejoin:round}
+.fx-plane{fill:var(--mmc-text);fill-opacity:.035;stroke:var(--mmc-text);stroke-opacity:.3;stroke-width:.7}
+.fx-plane-b{fill:var(--mmc-second);fill-opacity:.07;stroke:var(--mmc-second);stroke-opacity:.75;stroke-width:.8}
+.fx-curve{fill:none;stroke:var(--mmc-accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fx-ref{fill:none;stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:5 4;stroke-opacity:.6}
+.fx-dot{fill:var(--mmc-accent)}.fx-halo{fill:var(--mmc-accent);opacity:.16}
+.fx-samples circle{fill:var(--mmc-accent);fill-opacity:.55}
+.fx-thin line{stroke:var(--mmc-accent);stroke-width:.5;stroke-opacity:.5}
+.fx-line-b{stroke:var(--mmc-second);stroke-width:.8;stroke-opacity:.55}
+.fx-vec-b{stroke:var(--mmc-second);stroke-width:1.8;stroke-linecap:round}
+.fx-head-b{fill:var(--mmc-second)}
+.fx-bars path{fill:var(--mmc-accent);fill-opacity:.14;stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.8}
+.fx-frame{fill:none;stroke:var(--mmc-muted);stroke-width:1}
+.fx-cell{stroke:var(--mmc-grid);stroke-width:.6}
+.fx-mat .fx-frame{transition:stroke .3s}
+.fx-on .fx-frame,.fx-inter .fx-frame{stroke:var(--mmc-accent)}
+.fx-on .fx-lab{fill:var(--mmc-accent)}
+.fx-fill rect{fill:var(--mmc-accent);fill-opacity:.2}
+.fx-fill.fx-faint rect{fill-opacity:.12}
+.fx-fill-y rect{fill:var(--mmc-second);fill-opacity:.22}
+@media(max-width:600px){.fx-caption{font-size:15px;min-height:2.6em}.fx-readout{font-size:11px}}
+.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:absolute;right:0;margin:0}.fx-readout.fx-corner-top{top:44px}.fx-readout.fx-corner-bottom{bottom:10px}
+@media(max-width:600px){.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:static;margin:2px 0 10px auto}}
+@media(max-width:600px){.fx-eq{font-size:12px}.fx-eq .katex-display{margin:10px 0 2px}}
+.fx-rug line{stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.6}
+.fx{max-width:100%;overflow-x:clip}.fx-desc{overflow-wrap:anywhere}
+.fx-tex{font:13px var(--mmc-mono);color:var(--mmc-text);white-space:pre-wrap}
+.fx-eq math{font-size:1.15em}.fx-eq math .fx-a,.fx-eq math [class~=fx-a]{color:var(--mmc-accent)}.fx-eq math [class~=fx-b]{color:var(--mmc-second)}
+
+</style>
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Language models</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How does an LLM pick the next word?</h1>
+  <p class="mmc-gist">It doesn’t pick it outright. The model scores every word it knows, turns the scores into probabilities, optionally trims the unlikely tail, and then rolls a weighted die. Temperature and top-p change the die, not the model.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>Take the prompt “The cat sat on the”. A real model scores about 100,000 tokens at this point; below are eight of them, with made-up but realistic scores. How likely each word is depends on two things at once: which word, and the temperature. That makes it a terrain.</p>
+    <div data-figure="sampling-terrain"></div>
+    <p>Every slice of the terrain is one setting of the temperature knob. Here is the same slice up close, starting from the raw scores.</p>
+    <div data-figure="sampling-temperature"></div>
+    <p>Temperature divides every score before softmax. A small T stretches the gaps between scores, so the leader dominates; at T → 0 you always get the top word, which is why greedy output can be repetitive. A large T shrinks the gaps, the distribution flattens, and the text gets erratic.</p>
+    <div data-figure="sampling-top-p"></div>
+    <p>Top-p (nucleus sampling) removes the long tail of unlikely words before the draw, so you can raise the temperature for variety without letting a one-in-a-thousand word slip in. The last step is a plain random number, drawn fresh on every run: that is the whole reason the same prompt can give different answers.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module">
+// MakeMeClick engine: step-by-step explanatory figures.
+// One change per step, play stays inside the selected category, draw only when something changes.
+// Shared visual language: hairline strokes, fading grids, site palette, calm eased motion.
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const f2 = (x, n = 2) => (Math.abs(x) < .5 * 10 ** -n ? 0 : x).toFixed(n);
+const pad = (s, n) => String(s).padEnd(n);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+// KaTeX is optional. Without it, equations fall back to readable plain text.
+// Some chat viewers (Claude.ai artifacts) run KaTeX's script but block its stylesheet and fonts. Then render
+// native MathML, which browsers draw without any stylesheet.
+let mathOut = null;
+const katexStyled = () => {const p = document.createElement('span');p.className = 'katex';p.style.position = 'absolute';p.style.visibility = 'hidden';document.body.appendChild(p);const ok = /KaTeX/i.test(getComputedStyle(p).fontFamily);p.remove();return ok;};
+const tex = (s, display = false) => {
+  if (!globalThis.katex) return `<code class="fx-tex">${esc(s.replace(/\\htmlClass\{[^}]*\}/g, ''))}</code>`;
+  mathOut ??= katexStyled() ? 'htmlAndMathml' : 'mathml';
+  return globalThis.katex.renderToString(s, {displayMode: display, throwOnError: false, trust: true, strict: false, output: mathOut});
+};
+const P = pts => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+const poly = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}Z"${extra}/>`;
+const pline = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}"${extra}/>`;
+const seg = (a, b, cls, extra = '') => `<line class="${cls}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"${extra}/>`;
+const lab = (p, t, cls = 'fx-lab', dx = 0, dy = 0, extra = '') => `<text class="${cls}" x="${(p[0] + dx).toFixed(1)}" y="${(p[1] + dy).toFixed(1)}"${extra}>${t}</text>`;
+const dot = (p, cls = '') => `<circle class="fx-halo ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8"/><circle class="fx-dot ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6"/>`;
+const op = o => ` opacity="${Math.max(0, Math.min(1, o)).toFixed(3)}"`;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Orthographic camera. az turns about the vertical axis, el tilts the view down.
+// cam(p) gives [screenX, screenY, depth]; larger depth is farther. cam.view points from the scene to the viewer.
+function camera(az, el, scale, cx, cy) {
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const cam = ([x, y, z]) => {const X = x * ca - y * sa, Y = x * sa + y * ca;return [cx + scale * X, cy - scale * (z * ce + Y * se), Y * ce - z * se];};
+  cam.view = [-sa * ce, -ca * ce, se];
+  return cam;
+}
+
+// A height surface z = f(x, y) with depth: quads painted far to near, lit by their slope, fading into fog
+// toward the back. Returns SVG. opts: {x: [x0, x1], y: [y0, y1], n: [nx, ny], cls, fog (0..1), light}
+function surface(cam, f, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], [nx, ny] = opts.n || [20, 20];
+  const v = cam.view, L = norm(opts.light || [v[0] - .45, v[1] - .25, v[2] + .9]), quads = [];
+  let dmin = Infinity, dmax = -Infinity;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const xa = x0 + (x1 - x0) * i / nx, xb = x0 + (x1 - x0) * (i + 1) / nx, ya = y0 + (y1 - y0) * j / ny, yb = y0 + (y1 - y0) * (j + 1) / ny;
+    const w = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]].map(([x, y]) => [x, y, f(x, y)]);
+    const a = sub(w[2], w[0]), b = sub(w[3], w[1]), nrm = norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    const pts = w.map(cam), d = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+    dmin = Math.min(dmin, d);dmax = Math.max(dmax, d);
+    quads.push({pts, d, lit: Math.abs(dot3(nrm, L)), back: dot3(nrm, v) < 0});
+  }
+  const fog = opts.fog ?? .55, span = dmax - dmin || 1;
+  quads.sort((p, q) => q.d - p.d);
+  return `<g class="${opts.cls || 'fx-mesh fx-depth'}">` + batch(quads.map(q => {
+    const near = 1 - fog * (q.d - dmin) / span, lit = .35 + .65 * q.lit;
+    return {d: face(q.pts), fill: (q.back ? .035 : .05 + .13 * lit) * near, stroke: (.16 + .5 * lit) * near};
+  })) + '</g>';
+}
+
+// A closed polygon path with a fixed winding. Merged shapes must all wind the same way, or overlapping
+// pieces (the front and back of a bowl) cancel out under the nonzero fill rule and leave holes.
+function face(pts) {
+  let a = 0;for (let i = 0; i < pts.length; i++) {const p = pts[i], q = pts[(i + 1) % pts.length];a += p[0] * q[1] - q[0] * p[1];}
+  return P(a < 0 ? [...pts].reverse() : pts) + 'Z';
+}
+
+// Speed: draw many small shapes as a few paths. Items with (nearly) the same opacities share one <path>,
+// so a 500-quad surface costs about a dozen elements per frame. items: [{d, fill?, stroke?, opacity?}]
+function batch(items, cls = '', steps = 64) {
+  const q = v => v === undefined ? '' : (Math.round(v * steps) / steps).toFixed(3), groups = new Map();
+  for (const it of items) {const key = q(it.fill) + '|' + q(it.stroke) + '|' + q(it.opacity);if (!groups.has(key)) groups.set(key, []);groups.get(key).push(it.d);}
+  let out = '';
+  for (const [key, ds] of groups) {
+    const [f, s, o] = key.split('|'), style = (f ? `fill-opacity:${f};` : '') + (s ? `stroke-opacity:${s};` : '') + (o ? `opacity:${o};` : '');
+    if (o === '0.000' || (f === '0.000' && s === '0.000')) continue;
+    out += `<path${cls ? ` class="${cls}"` : ''} d="${ds.join('')}"${style ? ` style="${style}"` : ''}/>`;
+  }
+  return out;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => {const l = Math.hypot(...a) || 1;return [a[0] / l, a[1] / l, a[2] / l];};
+
+// Is a point on or above the height surface f hidden behind it? Marches toward the viewer and reports
+// whether the ray passes under the surface inside the domain. Use it to dim the hidden part of a path.
+function hidden(cam, f, p, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], reach = opts.reach ?? Math.hypot(x1 - x0, y1 - y0), n = opts.samples ?? 48, v = cam.view;
+  for (let i = 1; i <= n; i++) {
+    const t = reach * i / n, x = p[0] + v[0] * t, y = p[1] + v[1] * t, z = p[2] + v[2] * t;
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+    if (z < f(x, y) - (opts.eps ?? 1e-3)) return true;
+  }
+  return false;
+}
+// A 3D polyline that is solid where visible and faint where the surface hides it.
+function path3(cam, f, pts, cls = 'fx-curve', opts = {}) {
+  let out = '', run = [], was = null;
+  const flush = () => {if (run.length > 1) out += pline(run.map(cam), cls, was ? ' style="opacity:.22"' : '');};
+  for (const p of pts) {
+    const h = hidden(cam, f, p, opts);
+    if (was !== null && h !== was) {run.push(p);flush();run = [run[run.length - 2] ?? p];}
+    run.push(p);was = h;
+  }
+  flush();
+  return out;
+}
+
+// Move labels apart so they do not cover each other. labels: [{p: [x, y], t: 'text', size?}]
+// Returns the same labels with nudged positions; estimate widths from the font size.
+function spread(labels, opts = {}) {
+  const fs = opts.size ?? 13, gap = opts.gap ?? 2, placed = [];
+  const box = (l, y) => {const w = String(l.t).replace(/<[^>]+>/g, '').length * (l.size ?? fs) * .56, h = (l.size ?? fs) * 1.05, x = l.anchor === 'middle' ? l.p[0] - w / 2 : l.anchor === 'end' ? l.p[0] - w : l.p[0];return {x, y: y - h * .8, w, h};};
+  const hit = (a, b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+  return labels.map(l => {
+    let best = l.p[1];
+    for (let k = 0; k < 24; k++) {const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (fs * .55), b = box(l, l.p[1] + dy);if (!placed.some(q => hit(b, q))) {best = l.p[1] + dy;break;}}
+    placed.push(box(l, best));
+    return {...l, p: [l.p[0], best]};
+  });
+}
+
+// A grid that fades toward its edges through a radial mask.
+function fadeDefs(id) {return `<defs><radialGradient id="${id}g"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="${id}m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#${id}g)"/></mask></defs>`;}
+
+const icon = {
+  prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>',
+  next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3v10M10.5 3v10"/></svg>',
+  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg>'
+};
+const slider = (name, title, min, max, step, value) => `<label>${title}<output data-for="${name}">${value}</output><input name="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+const choice = (name, title, items) => `<label>${title}<select name="${name}">${items.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+
+let uid = 0, wantMore = false;
+// A render function calls again() while it runs a timed effect of its own.
+const again = () => {wantMore = true;};
+function figure(host, cfg) {
+  const id = 'fx' + (++uid), {W, H, steps} = cfg;
+  host.classList.add('fx');
+  host.tabIndex = 0;
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', cfg.title + '. Left and right arrows change the step, space plays or pauses.');
+  host.innerHTML = `<div class="fx-head">${(cfg.num ?? host.dataset.num) ? `<span class="fx-num">Figure ${cfg.num ?? host.dataset.num}</span>` : ''}<h3>${cfg.title}</h3></div>
+<div class="fx-stage"><p class="fx-caption" aria-live="polite"></p><svg class="fx-svg" viewBox="0 0 ${W} ${H}" role="img"></svg><pre class="fx-readout${cfg.readoutTop || cfg.readoutAt === 'top' ? ' fx-corner-top' : cfg.readoutAt === 'bottom' ? ' fx-corner-bottom' : ''}" aria-hidden="true"></pre></div>
+<div class="fx-eq"></div>
+<div class="fx-bar"><button type="button" class="fx-btn" data-act="prev" aria-label="Previous step">${icon.prev}</button><button type="button" class="fx-btn" data-act="play" aria-label="Pause">${icon.pause}</button><button type="button" class="fx-btn" data-act="next" aria-label="Next step">${icon.next}</button><ol class="fx-steps"></ol></div>
+${cfg.controls ? `<div class="fx-controls">${cfg.controls}</div>` : ''}
+<p class="fx-desc">${cfg.desc}</p>`;
+  // When the drawing is shown much smaller than its view box (a phone), scale label text up so it stays
+  // readable. Custom text classes can use calc(13px * var(--fx-ts, 1)) to follow along.
+  {const ratio = (host.clientWidth || W) / W;host.style.setProperty('--fx-ts', ratio < .72 ? Math.min(1.6, .8 / ratio).toFixed(2) : '1');}
+  const svg = host.querySelector('svg'), cap = host.querySelector('.fx-caption'), read = host.querySelector('.fx-readout'), eq = host.querySelector('.fx-eq'), playBtn = host.querySelector('[data-act=play]');
+  const s = {_push: 1, ...cfg.init}, t = {_push: 1, ...cfg.init};
+  cfg.tau = {_push: .9, ...cfg.tau};
+  let k = -1, playing = !reduce.matches, since = 0, last = 0, raf = 0, visible = false;
+  const sync = () => host.querySelectorAll('.fx-controls [name]').forEach(inp => {if (inp.name in t && document.activeElement !== inp) {inp.value = t[inp.name];} const o = host.querySelector(`output[data-for="${inp.name}"]`);if (o) o.textContent = cfg.format ? cfg.format(inp.name, inp.value) : inp.value;});
+  // Steps are grouped by a category select (cfg.groupBy, or the first select whose value the steps change).
+  // Prev, next, play and the step dots stay inside the category that is currently selected.
+  const selects = [...(cfg.controls || '').matchAll(/<select name="(\w+)"/g)].map(m => m[1]);
+  const gkey = cfg.groupBy === false ? null : cfg.groupBy ?? selects.find(n => new Set(steps.map((_, i) => String(cumulative(i)[n]))).size > 1);
+  function cumulative(i) {const st = {...cfg.init};for (let j = 0; j <= i; j++) Object.assign(st, steps[j].to);return st;}
+  const groups = steps.map((_, i) => gkey ? String(cumulative(i)[gkey]) : '');
+  host.dataset.group = gkey || '';
+  let list = steps.map((_, i) => i), group = null;
+  const pinned = {};  // other selects the reader chose stay as chosen while stepping
+  const setGroup = g => {
+    if (g === group) return;group = g;list = steps.map((_, i) => i).filter(i => !gkey || groups[i] === g);
+    host.querySelector('.fx-steps').innerHTML = list.map((i, n) => `<li><button type="button" data-step="${i}" aria-label="Step ${n + 1}: ${steps[i].caption}"></button></li>`).join('');
+    host.querySelector('.fx-bar').hidden = list.length < 2;
+  };
+  const move = d => {const n = list.indexOf(k);go(list[((n < 0 ? 0 : n + d) % list.length + list.length) % list.length]);};
+  const go = i => {
+    k = (i + steps.length) % steps.length;since = 0;clearTimeout(timer);timer = 0;
+    // Every step is the initial state plus steps 1..k, so jumping to any step lands in the same place.
+    for (const key in cfg.init) if (typeof cfg.init[key] !== 'object') t[key] = cfg.init[key];
+    for (let j = 0; j <= k; j++) Object.assign(t, steps[j].to);
+    Object.assign(t, pinned);
+    // Camera push: the step that answers the question can lean in a little. push: true or a scale like 1.08.
+    t._push = steps[k].push === true ? 1.06 : steps[k].push || 1;capDirty = true;
+    setGroup(groups[k]);
+    cap.textContent = steps[k].caption;svg.setAttribute('aria-label', steps[k].caption);
+    host.querySelectorAll('.fx-steps button').forEach(b => b.toggleAttribute('aria-current', +b.dataset.step === k));
+    if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);
+    sync();kick();
+  };
+  const setPlay = p => {playing = p;clearTimeout(timer);timer = 0;playBtn.innerHTML = p ? icon.pause : icon.play;playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play');since = 0;kick();};
+  let timer = 0, dirty = true;
+  // The camera push never pushes a label out of frame: the scale is capped by the labels' room to grow.
+  let pushCap = Infinity, capDirty = true;
+  const pushed = (body, k, px, py) => `<g transform="translate(${px} ${py}) scale(${k.toFixed(4)}) translate(${-px} ${-py})">${body}</g>`;
+  const capFor = (px, py) => {let cap = Infinity;for (const t of svg.querySelectorAll('g[transform] text')) {let b;try {b = t.getBBox();} catch {continue;}if (!b.width) continue;
+    for (const [v, lo, hi, c] of [[b.x, 0, W, px], [b.x + b.width, 0, W, px], [b.y, 0, H, py], [b.y + b.height, 0, H, py]]) {const d = v - c;if (d > 1e-6) cap = Math.min(cap, (hi - 2 - c) / d);else if (d < -1e-6) cap = Math.min(cap, (lo + 2 - c) / d);}}
+    return Math.max(1, cap);};
+  const draw = () => {wantMore = false;const [px, py] = cfg.pushAt || [W / 2, H / 2], body = cfg.render(s, id);let k = Math.min(s._push ?? 1, pushCap);
+    svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);
+    // Measuring labels forces layout, so do it once per step, not every frame.
+    if (k - 1 > 1e-3 && capDirty) {capDirty = false;const cap = capFor(px, py);if (cap < k - 1e-4) {pushCap = cap;k = cap;svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);}}read.textContent = cfg.readout(s);const more = wantMore;wantMore = false;return more;};
+  const frame = now => {
+    raf = 0;const dt = Math.min(.05, last ? (now - last) / 1000 : 0);last = now;
+    let moving = false;
+    for (const key in t) {
+      if (typeof t[key] !== 'number') {if (s[key] !== t[key]) {s[key] = t[key];dirty = true;}continue;}
+      if (typeof s[key] !== 'number' || !Number.isFinite(s[key])) {s[key] = t[key];dirty = true;continue;}
+      const tau = reduce.matches ? 0 : (cfg.tau?.[key] ?? .35), d = t[key] - s[key];
+      if (d === 0) continue;
+      // Snap once the remaining gap is invisible, relative to the size of the value.
+      if (!tau || Math.abs(d) < 5e-4 * Math.max(1, Math.abs(t[key]))) s[key] = t[key];else {s[key] += d * (1 - Math.exp(-dt / tau));moving = true;}
+      dirty = true;
+    }
+    // Draw only when something changed; a figure may ask for more frames for its own timed effects.
+    let more = false;
+    if (dirty) {dirty = false;more = draw();}
+    if (playing) {since += dt;if (since > (steps[k].hold ?? 3.4) + 1.5) {move(1);return;}}
+    if (moving || more) {if (more) dirty = true;raf = requestAnimationFrame(frame);return;}
+    last = 0;
+    // Settled: wait for the next step with a timer instead of drawing frames.
+    if (playing && visible) {clearTimeout(timer);timer = setTimeout(() => {timer = 0;if (playing && visible) move(1);}, Math.max(0, (steps[k].hold ?? 3.4) - since) * 1000);}
+  };
+  function kick() {dirty = true;if (!raf && visible) {last = 0;raf = requestAnimationFrame(frame);}}
+  const setVisible = v => {visible = v && !document.hidden;if (visible) kick();else {clearTimeout(timer);timer = 0;if (raf) {cancelAnimationFrame(raf);raf = 0;}}};
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button');if (!b) return;
+    if (b.dataset.act === 'play') setPlay(!playing);
+    else if (b.dataset.act === 'prev') {setPlay(false);move(-1);}
+    else if (b.dataset.act === 'next') {setPlay(false);move(1);}
+    else if (b.dataset.step) {setPlay(false);go(+b.dataset.step);}
+  });
+  host.addEventListener('input', e => {const n = e.target.name;if (!n) return;
+    if (gkey && n === gkey) {for (const key in pinned) delete pinned[key];const first = groups.indexOf(String(e.target.value));if (first >= 0) {go(first);setPlay(!reduce.matches && list.length > 1);return;}setGroup(String(e.target.value));}
+    if (e.target.tagName === 'SELECT' && n !== gkey) pinned[n] = e.target.value;
+    setPlay(false);const v = e.target.type === 'range' ? +e.target.value : e.target.value;t[n] = v;cfg.onInput?.(t, n, v);if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);sync();kick();});
+  host.addEventListener('keydown', e => {
+    if (e.target.matches('input,select')) return;
+    if (e.key === 'ArrowRight') {setPlay(false);move(1);e.preventDefault();}
+    else if (e.key === 'ArrowLeft') {setPlay(false);move(-1);e.preventDefault();}
+    else if (e.key === ' ' && e.target === host) {setPlay(!playing);e.preventDefault();}
+  });
+  if (cfg.rotate) {
+    let drag = null;
+    svg.addEventListener('pointerdown', e => {drag = {x: e.clientX, y: e.clientY, az: t.az, el: t.el};svg.setPointerCapture(e.pointerId);setPlay(false);});
+    svg.addEventListener('pointermove', e => {if (!drag) return;const [a0, a1, e0, e1] = cfg.rotate;t.az = Math.max(a0, Math.min(a1, drag.az + (e.clientX - drag.x) / 160));t.el = Math.max(e0, Math.min(e1, drag.el + (e.clientY - drag.y) / 220));kick();});
+    svg.addEventListener('pointerup', () => drag = null);
+    svg.classList.add('fx-rotatable');
+  }
+  let inView = false;
+  new IntersectionObserver(entries => {inView = entries[entries.length - 1].isIntersecting;setVisible(inView);}, {rootMargin: '120px 0px'}).observe(host);
+  document.addEventListener('visibilitychange', () => setVisible(inView));
+  reduce.addEventListener?.('change', () => setPlay(false));
+  playBtn.innerHTML = playing ? icon.pause : icon.play;
+  go(0);
+  draw();
+}
+
+
+// Figures live in separate modules named by data-module. A module is fetched and mounted
+// only when its figure comes within reach of the viewport, so long posts stay light.
+const figures = {}, loading = {}, ready = () => document.readyState !== 'loading';
+const HASH = '__FX_HASHES__';
+const hashes = HASH.startsWith('{') ? JSON.parse(HASH) : {};
+let numbered = false;
+function number() {if (numbered) return;numbered = true;document.querySelectorAll('[data-figure]').forEach((el, i) => {if (!el.dataset.num) el.dataset.num = i + 1;});}
+// Narrow containers get a compact layout: figures read compact(host) and lay out for a phone.
+// Crossing the breakpoint (rotating a phone, resizing a window) remounts the figure.
+const compact = host => (host.clientWidth || innerWidth) < 520;
+function mount(el) {
+  const fn = figures[el.dataset.figure];if (!fn || el.dataset.mounted || !ready()) return;
+  el.dataset.mounted = 1;const was = compact(el);fn(el);
+  if (!globalThis.ResizeObserver) return;
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => {if (compact(el) === was || !el.isConnected) return;ro.disconnect();const n = el.cloneNode(false);delete n.dataset.mounted;el.replaceWith(n);mount(n);}));
+  ro.observe(el);
+}
+function load(el) {
+  const mod = el.dataset.module;
+  if (mod && !loading[mod]) loading[mod] = import(`./${mod}.js${hashes[mod + '.js'] ? '?v=' + hashes[mod + '.js'] : ''}`);
+  (loading[mod] || Promise.resolve()).then(() => mount(el));
+}
+export function register(name, fn) {figures[name] = fn;document.querySelectorAll(`[data-figure="${name}"][data-near]`).forEach(mount);}
+const FX = {register, figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+globalThis.FX = FX;
+function start() {
+  number();
+  const io = new IntersectionObserver(entries => entries.forEach(e => {if (e.isIntersecting) {io.unobserve(e.target);e.target.dataset.near = 1;load(e.target);}}), {rootMargin: '800px 0px'});
+  document.querySelectorAll('[data-figure]').forEach(el => io.observe(el));
+}
+if (ready()) start();else addEventListener('DOMContentLoaded', start, {once: true});
+export {figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+
+</script>
+<script type="module">
+// How does an LLM pick the next word? Temperature reshapes the odds; top-p trims the tail; a random number picks.
+const {register, figure, camera, compact, f2, seg, lab, op, lerp, slider, poly, pline, dot, spread} = globalThis.FX;
+
+// ---- Model (illustrative logits for the prompt "The cat sat on the") ----
+const TOKENS = ['mat', 'floor', 'couch', 'bed', 'rug', 'chair', 'roof', 'moon'];
+const LOGITS = [4.0, 3.1, 2.6, 2.3, 1.5, 1.2, 0.8, 0.2];
+const softmax = (z, T) => {const m = Math.max(...z), e = z.map(v => Math.exp((v - m) / T)), s = e.reduce((a, b) => a + b, 0);return e.map(v => v / s);};
+// Smallest set of top words whose probabilities add up to at least `top` (probabilities sorted high to low).
+const nucleus = (p, top) => {let c = 0, k = 0;while (k < p.length) {c += p[k++];if (c >= top - 1e-12) break;}return k;};
+const pick = (p, k, r) => {const S = p.slice(0, k).reduce((a, b) => a + b, 0);let c = 0;for (let i = 0; i < k; i++) {c += p[i] / S;if (r < c) return i;}return k - 1;};
+const bits = p => -p.reduce((a, v) => a + (v > 0 ? v * Math.log2(v) : 0), 0);
+const pct = v => v >= .9995 ? '100%' : v < .0005 ? '<0.1%' : `${(v * 100).toFixed(1)}%`;
+const PROMPT = 'The cat sat on the ___';
+
+if (!document.getElementById('mmc-llm-style')) {
+  const st = document.createElement('style');st.id = 'mmc-llm-style';
+  st.textContent = `.fx .ls-bar{fill:var(--mmc-accent);fill-opacity:.14;stroke:var(--mmc-accent);stroke-width:1}
+.fx .ls-bar.lead{fill-opacity:.32}
+.fx .ls-val{font:12px var(--mmc-mono);fill:var(--mmc-text)}
+.fx .ls-word{font:italic 15px var(--mmc-serif);fill:var(--mmc-text)}
+.fx .ls-word.mut,.fx .ls-val.mut{fill:var(--mmc-muted);opacity:.6}
+.fx .ls-prompt{font:15px var(--mmc-serif);fill:var(--mmc-text)}
+.fx .ls-seg{fill:var(--mmc-accent);fill-opacity:.16;stroke:var(--mmc-accent);stroke-width:1}
+.fx .ls-seg.drop{fill:var(--mmc-muted);fill-opacity:.1;stroke:var(--mmc-muted);stroke-opacity:.5}
+.fx .ls-seg.hit{fill-opacity:.45}
+.fx .ls-strike{stroke:var(--mmc-muted);stroke-width:.8}
+.fx .ls-row{fill:var(--mmc-accent);fill-opacity:.1}
+.fx .ls-mark{fill:var(--mmc-second)}
+.fx .ls-mark-l{font:12px var(--mmc-mono);fill:var(--mmc-second)}`;
+  document.head.append(st);
+}
+
+
+// ---- Figure 0 (hero, 3D): probability over token and temperature ----
+// Honest 3D: p depends on two things, which word and which temperature. Each word is a curtain whose
+// top edge is p(word | T) along the temperature axis (log scale). Words are discrete, so curtains are
+// separate; nothing is interpolated between them. A slice at one T is the familiar bar chart.
+if (!document.getElementById('mmc-llm3d-style')) {
+  const st = document.createElement('style');st.id = 'mmc-llm3d-style';
+  st.textContent = `.fx .lt-cur{stroke-width:.6;stroke-linejoin:round}
+.fx .lt-top{fill:none;stroke-width:1.2;stroke-linejoin:round}
+.fx .lt-top.lead{stroke-width:2}
+.fx .lt-bar{stroke:var(--mmc-accent);stroke-width:3;stroke-linecap:round}
+.fx .lt-word{font:italic calc(13px * var(--fx-ts, 1)) var(--mmc-serif);fill:var(--mmc-text)}
+.fx .lt-word.lead{fill:var(--mmc-accent)}`;
+  document.head.append(st);
+}
+register('sampling-terrain', host => {
+  const C = compact(host), W = C ? 420 : 640, H = C ? 380 : 420, AZ = C ? -.3 : -.62, EL = C ? .42 : .48;
+  const TMIN = .1, TMAX = 3, YR = 1.7, XS = .48, ZH = 2.2, NT = 48;
+  // Low temperature at the back, high at the front: the ridge on "mat" climbs into the distance.
+  const yOf = T => YR - ((Math.log(T) - Math.log(TMIN)) / (Math.log(TMAX) - Math.log(TMIN))) * 2 * YR;
+  const xOf = i => (i - 3.5) * XS;
+  const at = T => softmax(LOGITS, Math.max(TMIN, T));
+  const Ts = Array.from({length: NT + 1}, (_, k) => TMIN * (TMAX / TMIN) ** (k / NT));
+  const curves = Ts.map(at);   // curves[k][i] = p(word i | T_k), precomputed once
+  figure(host, {
+    W, H,
+    title: 'One terrain holds every temperature',
+    desc: 'Each curtain is one candidate word; its top edge is that word’s probability as the temperature goes from 0.1 to 3 (log scale). The logits are the same illustrative ones as below, for the prompt “The cat sat on the”. Probabilities are exact softmax(z / T). Drag to turn the terrain.',
+    controls: slider('T', 'Temperature T', .1, 3, .01, 1),
+    init: {az: AZ, el: EL, sl: 0, cur: 1, T: 1},
+    tau: {az: .9, el: .9, sl: .6, cur: .7, T: 1.1},
+    rotate: [-1.3, .6, .02, 1.2],
+    steps: [
+      {caption: 'Every word has a probability at every temperature. Together they form a terrain.', to: {az: AZ, el: EL, sl: 0, cur: 1, T: 1}, hold: 3},
+      {caption: 'Cut it at T = 1: the familiar odds for the next word.', to: {sl: 1}},
+      {caption: 'Slide toward low T: the ridge collapses onto “mat”. That is greedy decoding.', to: {T: .12}, hold: 4.5, push: true},
+      {caption: 'Slide toward high T: the terrain flattens and rare words rise.', to: {T: 3}, hold: 4},
+      {caption: 'Turn to face the cut: the slice is an ordinary bar chart.', to: {az: 0, el: .04, cur: .07}, hold: 3.6},
+      {caption: 'Lower T again and watch the bars sharpen toward one word.', to: {T: .3}, hold: 4.5}
+    ],
+    format: (n, v) => f2(+v),
+    equation: () => 'p(\\text{word}_i \\mid \\htmlClass{fx-a}{T})=\\frac{e^{z_i/\\htmlClass{fx-a}{T}}}{\\sum_j e^{z_j/\\htmlClass{fx-a}{T}}}',
+    readout: s => {const T = Math.max(TMIN, s.T), p = at(T), Hb = bits(p);return `T       = ${f2(T)}\np(mat)  = ${pct(p[0])}\np(moon) = ${pct(p[7])}\nentropy = ${f2(Hb)} bits`;},
+    render: (s, id) => {
+      // Fit the box (with room for labels) into the view at the current camera angle, so turning never clips.
+      const c0 = camera(s.az, s.el, 1, 0, 0), box = [];
+      for (const x of [xOf(-1.3), xOf(9.6)]) for (const y of [-YR - .55, YR + .3]) for (const z of [0, ZH * 1.14]) box.push(c0([x, y, z]));
+      const bx0 = Math.min(...box.map(q => q[0])), bx1 = Math.max(...box.map(q => q[0])), by0 = Math.min(...box.map(q => q[1])), by1 = Math.max(...box.map(q => q[1]));
+      const mx = C ? 10 : 34, my = C ? 8 : 16, sc = Math.min((W - 2 * mx) / (bx1 - bx0), (H - 2 * my) / (by1 - by0));
+      const cam = camera(s.az, s.el, sc, W / 2 - sc * (bx0 + bx1) / 2, H / 2 - sc * (by0 + by1) / 2), T = Math.max(TMIN, s.T), yT = yOf(T), p = at(T), out = [];
+      // Floor grid over the token × temperature rectangle, faded at the edges.
+      let g = '';
+      for (let i = 0; i < 8; i++) g += seg(cam([xOf(i), -YR, 0]), cam([xOf(i), YR, 0]), 'fx-grid');
+      for (const t of [.1, .3, 1, 3]) g += seg(cam([xOf(-.6), yOf(t), 0]), cam([xOf(7.6), yOf(t), 0]), 'fx-grid');
+      out.push(`<g mask="url(#${id}m)">${g}</g>`);
+      // Temperature axis with ticks, on the left edge; probability axis at the far left corner.
+      // Temperature axis on the right floor edge; probability axis at the back-left corner, so the two never mix.
+      const xa = xOf(-.7), xt = xOf(7.7), side = Math.min(1, Math.max(0, Math.abs(Math.sin(s.az)) * 3 + Math.sin(s.el) * 2 - .25) ** 2);
+      out.push(seg(cam([xt, -YR - .1, 0]), cam([xt, YR, 0]), 'fx-axis'));
+      out.push(`<g${op(side)}>` + [.1, .3, 1, 3].map(t => lab(cam([xt, yOf(t), 0]), String(t), 'fx-tick', 8, 6)).join('') + lab(cam([xt, yOf(.55), 0]), C ? 'T' : 'temperature T', 'fx-lab', 14, 22) + '</g>');
+      out.push(seg(cam([xa, YR, 0]), cam([xa, YR, ZH * 1.05]), 'fx-axis'), lab(cam([xa, YR, ZH * 1.12]), 'p', 'fx-lab', -4, 0, ' text-anchor="middle"'));
+      out.push(lab(cam([xa, YR, ZH]), '1', 'fx-tick', -6, 4, ' text-anchor="end"'), lab(cam([xa, YR, ZH / 2]), '0.5', 'fx-tick', -6, 4, ' text-anchor="end"'), seg(cam([xa, YR, ZH / 2]), cam([xOf(7.7), YR, ZH / 2]), 'fx-grid', op(.6 * (1 - side))));
+      // Curtains, far to near. Each is the area under p(word | T) along the temperature axis.
+      const cur = [...Array(8).keys()].map(i => {
+        const top = Ts.map((t, k) => cam([xOf(i), yOf(t), curves[k][i] * ZH]));
+        const base = [cam([xOf(i), YR, 0]), cam([xOf(i), -YR, 0])];
+        return {i, d: cam([xOf(i), 0, .2])[2], top, base};
+      }).sort((a, b) => b.d - a.d);
+      // Depth: each curtain fades toward the back along a gradient running from its near end to its far end,
+      // and curtains nearer the viewer are filled a little more strongly than the ones behind them.
+      const dOf = (i, y) => cam([xOf(i), y, ZH * .3])[2];
+      const all = cur.flatMap(c => [dOf(c.i, -YR), dOf(c.i, YR)]), dmin = Math.min(...all), span = (Math.max(...all) - dmin) || 1;
+      const near = d => 1 - .62 * (d - dmin) / span;
+      const defs = cur.map(c => {
+        const a = cam([xOf(c.i), -YR, 0]), b = cam([xOf(c.i), YR, 0]), na = near(a[2]), nb = near(b[2]), lead = c.i === 0;
+        const stop = (o, n) => `<stop offset="${o}" style="stop-color:var(--mmc-accent);stop-opacity:${n.toFixed(3)}"/>`;
+        const g = (k, f) => `<linearGradient id="${id}${k}${c.i}" gradientUnits="userSpaceOnUse" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}">${stop(0, f(na))}${stop(1, f(nb))}</linearGradient>`;
+        return g('f', n => (lead ? .2 : .09) * n * n) + g('s', n => (lead ? .5 : .3) * n) + g('t', n => (lead ? 1 : .8) * (.25 + .75 * n));
+      }).join('');
+      out.push(`<defs>${defs}</defs><g${op(s.cur)}>` + cur.map(c => poly([...c.top, ...c.base], c.i === 0 ? 'lt-cur lead' : 'lt-cur', ` style="fill:url(#${id}f${c.i});stroke:url(#${id}s${c.i})"`) + pline(c.top, c.i === 0 ? 'lt-top lead' : 'lt-top', ` style="stroke:url(#${id}t${c.i})"`)).join('') + '</g>');
+      // The slice at the current temperature: a plane and one bar per word.
+      if (s.sl > .01) {
+        const plane = [[-.7, 0], [7.7, 0], [7.7, ZH * 1.02], [-.7, ZH * 1.02]].map(([i, z]) => cam([xOf(i), yT, z]));
+        out.push(poly(plane, 'fx-plane-b', op((.3 + .55 * side) * s.sl)));
+        const bars = p.map((v, i) => seg(cam([xOf(i), yT, 0]), cam([xOf(i), yT, v * ZH]), 'lt-bar') + (v > .02 ? dot(cam([xOf(i), yT, v * ZH])) : '')).join('');
+        out.push(`<g${op(s.sl)}>${bars}</g>`);
+      }
+      // Word labels just in front of the high-temperature (front) edge.
+      // spread() nudges labels apart when a turned camera brings them close (mostly on phones).
+      const fs = parseFloat(getComputedStyle(host).getPropertyValue('--fx-ts')) || 1;
+      const words = spread(TOKENS.map((w, i) => {const q = cam([xOf(i), -YR - .22, 0]);return {p: [q[0], q[1] + 12], t: w, i, anchor: 'middle'};}), {size: 13 * fs, gap: 3});
+      out.push(words.map(l => lab(l.p, l.t, `lt-word${l.i === 0 ? ' lead' : ''}`, 0, 0, ' text-anchor="middle"')).join(''));
+      return out.join('');
+    }
+  });
+});
+
+// ---- Figure 1: temperature ----
+register('sampling-temperature', host => {
+  // Phones get a narrower drawing so text stays readable; TOP leaves room for a two-line caption.
+  const C = host.clientWidth < 520, W = C ? 400 : 640, TOP = C ? 30 : 0;
+  const X0 = C ? 40 : 74, GAP = C ? 45 : 68, BW = C ? 28 : 40, BASE = 306, HMAX = 220, L0 = C ? 30 : 44, R0 = W - 14;
+  const at = T => softmax(LOGITS, Math.max(.05, T));
+  figure(host, {
+    W, H: 346 + TOP,
+    title: 'Temperature decides how sure the model sounds',
+    desc: 'Eight of the roughly 100,000 tokens a real model scores. The logits are illustrative, not taken from a specific model. Temperature divides every logit before softmax, so it changes the spread of the probabilities but never their order.',
+    controls: slider('T', 'Temperature T', .05, 3, .05, 1),
+    init: {pm: 0, T: 1},
+    tau: {pm: .6, T: .8},
+    steps: [
+      {caption: 'For "The cat sat on the", the model gives every candidate word a score: a logit.', to: {pm: 0, T: 1}, hold: 3},
+      {caption: 'Softmax turns the scores into probabilities that add up to 1.', to: {pm: 1}},
+      {caption: 'Lower the temperature to 0.3: the leading word takes almost everything.', to: {T: .3}},
+      {caption: 'At T → 0 only the top word is left. That is greedy decoding.', to: {T: .05}, hold: 4},
+      {caption: 'Raise it to 3: the odds flatten, and unlikely words get a real chance.', to: {T: 3}, hold: 4.5}
+    ],
+    format: (n, v) => f2(+v),
+    equation: () => 'p_i=\\frac{e^{\\,z_i/\\htmlClass{fx-a}{T}}}{\\sum_j e^{\\,z_j/\\htmlClass{fx-a}{T}}}',
+    readout: s => {const p = at(s.T), H = bits(p);return `T              = ${f2(Math.max(.05, s.T))}\np(mat)         = ${pct(p[0])}\nentropy        = ${f2(H)} bits\nlikely choices ≈ ${f2(2 ** H, 1)}`;},
+    render: (s, id) => {
+      const p = at(s.T), out = [];
+      let g = '';
+      for (let i = 0; i <= 4; i++) {const y = BASE - HMAX * i / 4;g += seg([L0, y], [R0, y], 'fx-grid');}
+      out.push(`<g mask="url(#${id}m)">${g}</g>`, seg([L0, BASE], [R0, BASE], 'fx-axis'));
+      out.push(lab([L0, 22], PROMPT, 'ls-prompt'));
+      // Axis ticks and title: logits (0..4) crossfade into probabilities (0..1) on the same grid.
+      out.push(`<g${op(1 - s.pm)}>` + [0, 1, 2, 3, 4].map(v => lab([L0 - 8, BASE - HMAX * v / 4 + 4], v, 'fx-tick', 0, 0, ' text-anchor="end"')).join('') + lab([L0, 50], 'logit z', 'fx-lab') + '</g>');
+      out.push(`<g${op(s.pm)}>` + ['0', '.25', '.5', '.75', '1'].map((v, i) => lab([L0 - 8, BASE - HMAX * i / 4 + 4], v, 'fx-tick', 0, 0, ' text-anchor="end"')).join('') + lab([L0, 50], 'probability p', 'fx-lab') + '</g>');
+      TOKENS.forEach((w, i) => {
+        const x = X0 + i * GAP, h = lerp(LOGITS[i] / 4 * HMAX, p[i] * HMAX, s.pm), cx = x + BW / 2;
+        out.push(`<rect class="ls-bar${i === 0 ? ' lead' : ''}" x="${x}" y="${(BASE - h).toFixed(1)}" width="${BW}" height="${Math.max(.5, h).toFixed(1)}" rx="1.5"/>`);
+        const top = BASE - Math.max(h, 2) - 8;
+        out.push(`<g${op(1 - s.pm)}>` + lab([cx, top], LOGITS[i].toFixed(1), 'ls-val', 0, 0, ' text-anchor="middle"') + '</g>');
+        out.push(`<g${op(s.pm)}>` + lab([cx, top], pct(p[i]), `ls-val${p[i] < .005 ? ' mut' : ''}`, 0, 0, ' text-anchor="middle"') + '</g>');
+        out.push(lab([cx, BASE + 22], w, 'ls-word', 0, 0, ' text-anchor="middle"'));
+      });
+      return `<g transform="translate(0 ${TOP})">${out.join('')}</g>`;
+    }
+  });
+});
+
+// ---- Figure 2: top-p and the draw ----
+register('sampling-top-p', host => {
+  const C = host.clientWidth < 520, W = C ? 400 : 640, TOP = C ? 30 : 0;
+  const SX = C ? 16 : 40, SW = W - 2 * SX, SY = 74, SH = 34, ROW0 = 190, RH = 24;
+  const cols = C ? {word: 26, p: 180, cum: 268, kept: 386} : {word: 56, p: 250, cum: 370, kept: 560};
+  figure(host, {
+    W, H: 400 + TOP,
+    title: 'Top-p trims the tail, then a random number picks',
+    desc: 'Nucleus (top-p) sampling keeps the smallest set of most likely words whose probabilities add up to at least p, rescales them to sum to 1, and draws one with a uniform random number r. Same logits as above; r is a fixed example so the figure is repeatable. A real run draws a new r every time, which is why the same prompt can give different answers.',
+    controls: slider('top', 'Top-p', .3, 1, .01, .8) + slider('T', 'Temperature T', .1, 2, .05, 1) + slider('r', 'Random number r', 0, .999, .001, .35),
+    init: {top: .8, T: 1, r: .35, cut: 0, rn: 0, draw: 0},
+    tau: {r: .6, rn: .6},
+    steps: [
+      {caption: 'Lay the probabilities end to end. Together they fill a strip of length 1.', to: {cut: 0, rn: 0, draw: 0, r: .35}, hold: 3},
+      {caption: 'Top-p = 0.8: keep the most likely words until they cover at least 80%.', to: {cut: 1}},
+      {caption: 'Drop the rest and stretch the survivors to fill the strip again.', to: {rn: 1}},
+      {caption: 'Sampling is a random point on the strip. r = 0.35 lands on mat.', to: {draw: 1}},
+      {caption: 'r = 0.88 lands on couch: less likely words still win, just less often.', to: {r: .88}, hold: 4.5}
+    ],
+    format: (n, v) => f2(+v, n === 'r' ? 3 : 2),
+    equation: () => '\\textstyle\\sum_{V} p_i\\ge \\htmlClass{fx-b}{p},\\quad p\'_i=p_i\\,/\\textstyle\\sum_{V} p_j',
+    readout: s => {
+      const p = softmax(LOGITS, s.T), k = nucleus(p, s.top), S = p.slice(0, k).reduce((a, b) => a + b, 0), i = pick(p, k, s.r);
+      return `kept    ${k} of ${TOKENS.length} words\ncovers  ${pct(S)}\nr       ${f2(s.r, 3)}\npick    ${s.draw > .5 ? `${TOKENS[i]} (${pct(p[i] / S)})` : '–'}`;
+    },
+    render: s => {
+      const p = softmax(LOGITS, s.T), k = nucleus(p, s.top), S = p.slice(0, k).reduce((a, b) => a + b, 0), hit = pick(p, k, s.r), out = [];
+      out.push(lab([SX, 22], PROMPT, 'ls-prompt'));
+      // The strip.
+      let x = SX;
+      p.forEach((v, i) => {
+        const kept = i < k, w = lerp(v, kept ? v / S : 0, s.rn) * SW;
+        if (w > .2) {
+          const cls = 'ls-seg' + (!kept && s.cut > .5 ? ' drop' : '') + (s.draw > .5 && i === hit ? ' hit' : '');
+          out.push(`<rect class="${cls}" x="${x.toFixed(1)}" y="${SY}" width="${w.toFixed(1)}" height="${SH}"/>`);
+          if (w > (C ? 40 : 46)) out.push(lab([x + w / 2, SY + SH / 2 + 5], TOKENS[i], 'ls-word', 0, 0, ' text-anchor="middle"'));
+        }
+        x += w;
+      });
+      out.push(lab([SX, SY + SH + 18], '0', 'fx-tick', 0, 0, ' text-anchor="middle"'), lab([SX + SW, SY + SH + 18], '1', 'fx-tick', 0, 0, ' text-anchor="middle"'));
+      // The top-p cut, on the original strip.
+      const cx = SX + s.top * SW, co = s.cut * (1 - s.rn);
+      out.push(`<g${op(co)}>` + seg([cx, SY - 10], [cx, SY + SH + 8], 'fx-ref') + lab([cx, SY - 16], `top-p = ${f2(s.top)}`, 'fx-tick fx-b', 0, 0, ' text-anchor="middle"') + '</g>');
+      // The random point.
+      const rx = SX + s.r * SW, my = SY + SH + 6;
+      out.push(`<g${op(s.draw)}>` + poly([[rx, my], [rx - 6, my + 10], [rx + 6, my + 10]], 'ls-mark') + seg([rx, SY - 4], [rx, SY + SH], 'fx-line-b') + lab([rx, my + 28], `r = ${f2(s.r, 2)}`, 'ls-mark-l', 0, 0, ' text-anchor="middle"') + '</g>');
+      // The table.
+      const hy = ROW0 - 24;
+      out.push(lab([cols.word, hy], 'word', 'fx-tick'), lab([cols.p, hy], 'p', 'fx-tick', 0, 0, ' text-anchor="end"'), lab([cols.cum, hy], 'running total', 'fx-tick', 0, 0, ' text-anchor="end"'));
+      out.push(`<g${op(s.rn)}>` + lab([cols.kept, hy], 'after rescaling', 'fx-tick', 0, 0, ' text-anchor="end"') + '</g>');
+      out.push(seg([cols.word - 10, hy + 8], [cols.kept + 6, hy + 8], 'fx-grid'));
+      let cum = 0;
+      p.forEach((v, i) => {
+        cum += v;
+        const y = ROW0 + i * RH, kept = i < k, mut = !kept && s.cut > .5 ? ' mut' : '';
+        if (s.draw > .5 && i === hit) out.push(`<rect class="ls-row" x="${cols.word - (C ? 8 : 12)}" y="${y - 16}" width="${cols.kept - cols.word + (C ? 14 : 20)}" height="${RH - 2}" rx="2"/>`);
+        out.push(lab([cols.word, y], TOKENS[i], 'ls-word' + mut), lab([cols.p, y], pct(v), 'ls-val' + mut, 0, 0, ' text-anchor="end"'), lab([cols.cum, y], pct(Math.min(1, cum)), 'ls-val' + mut, 0, 0, ' text-anchor="end"'));
+        out.push(`<g${op(s.rn)}>` + lab([cols.kept, y], kept ? pct(v / S) : '0', 'ls-val' + mut, 0, 0, ' text-anchor="end"') + '</g>');
+        if (!kept) out.push(`<g${op(s.cut)}>` + seg([cols.word - 6, y - 5], [cols.cum + 4, y - 5], 'ls-strike') + '</g>');
+      });
+      return `<g transform="translate(0 ${TOP})">${out.join('')}</g>`;
+    }
+  });
+});
+
+</script>
+</body>
+</html>

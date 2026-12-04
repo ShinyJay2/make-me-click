@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does a neural network bend a straight line into a curve? | MakeMeClick</title>
+<meta name="description" content="One or two sentences that answer the question directly. The figures below show why.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Neural networks</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How does a neural network bend a straight line into a curve?</h1>
+  <p class="mmc-gist">Each hidden unit is a flat plane folded along one line. Adding folded planes gives a surface with creases, and the decision boundary, where that surface crosses zero, bends at every crease. More units, more bends.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A neuron on its own draws a straight line: everything on one side is one class, everything on the other side is the other. Yet a network of such neurons separates classes along curves. The bend comes from one small ingredient, the ReLU, and it is easiest to see when the network has just two inputs, so its output is a height over a plane.</p>
+    <div data-figure="nb-unit"></div>
+    <p>A network adds the outputs of its hidden units, each scaled by a weight. Adding folded planes gives a surface that is flat in pieces and creased along every fold line. The network decides by the sign of the output, so its boundary is the line where the surface crosses height zero, and that line turns wherever it meets a crease.</p>
+    <div data-figure="nb-sum"></div>
+    <p>Nothing here is curved: the boundary is made of straight pieces. With more units the pieces get shorter and the polyline can follow any smooth boundary as closely as needed. Training is the search for where to put the folds.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

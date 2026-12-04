@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How do two strangers agree on a secret while everyone is listening? | MakeMeClick</title>
+<meta name="description" content="They never send the secret. Each one mixes a private number into a public one and they swap only the mixtures; adding your own secret to the other’s mixture gives both of them the same key, and undoing a mixture is practically impossible.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Cryptography</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How do two strangers agree on a secret while everyone is listening?</h1>
+  <p class="mmc-gist">They never send the secret. Each one mixes a private number into a public one and they swap only the mixtures; adding your own secret to the other’s mixture gives both of them the same key, and undoing a mixture is practically impossible.</p>
+  <div class="mmc-body">
+    <p>Alice and Bob have never met and share no password. Every message between them passes through a channel that Eve can read in full. They still want a key that only the two of them know, so they can encrypt everything that follows. In 1976, Whitfield Diffie and Martin Hellman showed how.</p>
+    <p>The trick needs one public recipe, written in arithmetic “mod p”: multiply, then keep only the remainder after dividing by p. Here p = 23 and the base g = 5, small enough to follow by hand.</p>
+    <div data-figure="dh-exchange"></div>
+    <p>The two keys match because exponents multiply in either order: Alice computes (gᵇ)ᵃ and Bob computes (gᵃ)ᵇ, and both equal gᵃᵇ. Eve holds gᵃ and gᵇ, but multiplying those gives gᵃ⁺ᵇ, not gᵃᵇ. To get the key she needs a or b itself.</p>
+    <p>So everything rests on one question: given A = gᵃ mod p, can you find a?</p>
+    <div data-figure="dh-discrete-log"></div>
+    <p>Without the “mod p”, finding a would be one logarithm on a calculator, because ordinary powers grow smoothly and in order. Taking the remainder scrambles that order, so there is no curve to read backwards. Computing gᵃ mod p stays fast even for enormous numbers (repeated squaring needs about 2,000 multiplications for a 2048-bit exponent), while undoing it has no known shortcut that comes close. That gap between easy forward and hopeless backward is what HTTPS, SSH and messaging apps rely on every time they agree on a session key.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

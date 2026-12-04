@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does a neural network bend a straight line into a curve? | MakeMeClick</title>
+<meta name="description" content="One or two sentences that answer the question directly. The figures below show why.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<style>
+/* MakeMeClick engine styles. Theme with the --mmc-* tokens; everything else follows them. */
+:root{--mmc-bg:#ffffff;--mmc-text:#16141f;--mmc-muted:#6a6779;--mmc-line:#e4e2ec;--mmc-accent:#4b2cd6;--mmc-second:#19747b;--mmc-grid:#e4e2ec;
+--mmc-serif:Newsreader,Georgia,'Times New Roman',serif;--mmc-ui:Inter,'Helvetica Neue',Arial,sans-serif;--mmc-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}}
+:root[data-theme=dark]{--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}
+.fx{--fx-mono:var(--mmc-mono);margin:64px 0 72px;outline:none}
+html[data-theme=dark] .fx{--viz-secondary:#73c6c1}
+.fx:focus-visible{outline:1px solid var(--mmc-muted);outline-offset:8px}
+.fx-head{margin-bottom:10px}
+.fx-num{display:block;font:600 11px var(--mmc-ui,Arial,sans-serif);letter-spacing:.16em;text-transform:uppercase;color:var(--mmc-muted);margin-bottom:6px}
+.fx-head h3{font-family:var(--mmc-serif,Georgia,serif);font-size:24px;font-weight:400;margin:0}
+.fx-stage{position:relative;border-top:1px solid var(--mmc-line);border-bottom:1px solid var(--mmc-line)}
+.fx-caption{margin:12px 0 4px;min-height:1.3em;font-family:var(--mmc-serif,Georgia,serif);font-size:17px;line-height:1.3;color:var(--mmc-text)}
+.fx-svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none}
+.fx-rotatable{cursor:grab}.fx-rotatable:active{cursor:grabbing}
+.fx-readout{display:block;width:max-content;max-width:100%;margin:2px 0 10px auto;padding:0;background:none!important;border:0!important;font:11.5px/1.55 var(--fx-mono);color:var(--mmc-muted);white-space:pre;pointer-events:none}
+.fx-eq{min-height:56px;font-size:15px;color:var(--mmc-text);overflow-x:auto;overflow-y:hidden}
+.fx-eq .katex-display{margin:14px 0 4px}
+.fx-eq .fx-a{color:var(--mmc-accent)}.fx-eq .fx-b{color:var(--mmc-second)}
+.fx-bar{display:flex;align-items:center;gap:4px;margin:6px 0 10px}
+.fx-btn{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--mmc-line);border-radius:50%;background:none;color:var(--mmc-text);cursor:pointer;padding:0}
+.fx-btn:hover{border-color:var(--mmc-muted)}
+.fx-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fx-btn[data-act=play] svg path[d^="M5 3v10"]{fill:currentColor}
+.fx-steps{display:flex;gap:2px;list-style:none;margin:0 0 0 10px;padding:0}
+.fx-steps li{margin:0!important}
+.fx-steps button{display:block;width:22px;height:22px;border:0;background:none;padding:0;cursor:pointer;position:relative}
+.fx-steps button::after{content:'';position:absolute;left:4px;right:4px;top:10px;height:1.5px;border-radius:1px;background:var(--mmc-line);transition:background .3s}
+.fx-steps button[aria-current]::after{background:var(--mmc-accent)}
+.fx-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 22px;padding:12px 0 14px;border-bottom:1px solid var(--mmc-line)}
+.fx-controls label{display:block;font:500 13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text)}
+.fx-controls output{float:right;font:12px var(--fx-mono);color:var(--mmc-accent)}
+.fx-controls input[type=range]{display:block;width:100%;margin:10px 0 0;accent-color:var(--mmc-accent)}
+.fx-controls select{display:block;width:100%;margin-top:7px;padding:7px 8px;font:13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text);background:transparent;border:1px solid var(--mmc-line);border-radius:4px}
+.fx-desc{font-size:15px;line-height:1.65;color:var(--mmc-muted);margin:14px 0 0}
+/* drawing */
+.fx-svg *{vector-effect:non-scaling-stroke}
+.fx-grid{stroke:var(--mmc-grid);stroke-width:.7}
+.fx-axis{stroke:var(--mmc-muted);stroke-width:.9;opacity:.8}
+.fx-lab{font-family:var(--mmc-serif,Georgia,serif);font-style:italic;font-size:calc(15px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-tick{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(12px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-op{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(18px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-lab.fx-a{fill:var(--mmc-accent)}.fx-lab.fx-b,.fx-tick.fx-b{fill:var(--mmc-second)}
+.fx-mesh path{fill:var(--mmc-accent);fill-opacity:.07;stroke:var(--mmc-accent);stroke-opacity:.38;stroke-width:.55;stroke-linejoin:round}
+.fx-plane{fill:var(--mmc-text);fill-opacity:.035;stroke:var(--mmc-text);stroke-opacity:.3;stroke-width:.7}
+.fx-plane-b{fill:var(--mmc-second);fill-opacity:.07;stroke:var(--mmc-second);stroke-opacity:.75;stroke-width:.8}
+.fx-curve{fill:none;stroke:var(--mmc-accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fx-ref{fill:none;stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:5 4;stroke-opacity:.6}
+.fx-dot{fill:var(--mmc-accent)}.fx-halo{fill:var(--mmc-accent);opacity:.16}
+.fx-samples circle{fill:var(--mmc-accent);fill-opacity:.55}
+.fx-thin line{stroke:var(--mmc-accent);stroke-width:.5;stroke-opacity:.5}
+.fx-line-b{stroke:var(--mmc-second);stroke-width:.8;stroke-opacity:.55}
+.fx-vec-b{stroke:var(--mmc-second);stroke-width:1.8;stroke-linecap:round}
+.fx-head-b{fill:var(--mmc-second)}
+.fx-bars path{fill:var(--mmc-accent);fill-opacity:.14;stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.8}
+.fx-frame{fill:none;stroke:var(--mmc-muted);stroke-width:1}
+.fx-cell{stroke:var(--mmc-grid);stroke-width:.6}
+.fx-mat .fx-frame{transition:stroke .3s}
+.fx-on .fx-frame,.fx-inter .fx-frame{stroke:var(--mmc-accent)}
+.fx-on .fx-lab{fill:var(--mmc-accent)}
+.fx-fill rect{fill:var(--mmc-accent);fill-opacity:.2}
+.fx-fill.fx-faint rect{fill-opacity:.12}
+.fx-fill-y rect{fill:var(--mmc-second);fill-opacity:.22}
+@media(max-width:600px){.fx-caption{font-size:15px;min-height:2.6em}.fx-readout{font-size:11px}}
+.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:absolute;right:0;margin:0}.fx-readout.fx-corner-top{top:44px}.fx-readout.fx-corner-bottom{bottom:10px}
+@media(max-width:600px){.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:static;margin:2px 0 10px auto}}
+@media(max-width:600px){.fx-eq{font-size:12px}.fx-eq .katex-display{margin:10px 0 2px}}
+.fx-rug line{stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.6}
+.fx{max-width:100%;overflow-x:clip}.fx-desc{overflow-wrap:anywhere}
+.fx-tex{font:13px var(--mmc-mono);color:var(--mmc-text);white-space:pre-wrap}
+.fx-eq math{font-size:1.15em}.fx-eq math .fx-a,.fx-eq math [class~=fx-a]{color:var(--mmc-accent)}.fx-eq math [class~=fx-b]{color:var(--mmc-second)}
+
+</style>
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Neural networks</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>How does a neural network bend a straight line into a curve?</h1>
+  <p class="mmc-gist">Each hidden unit is a flat plane folded along one line. Adding folded planes gives a surface with creases, and the decision boundary, where that surface crosses zero, bends at every crease. More units, more bends.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A neuron on its own draws a straight line: everything on one side is one class, everything on the other side is the other. Yet a network of such neurons separates classes along curves. The bend comes from one small ingredient, the ReLU, and it is easiest to see when the network has just two inputs, so its output is a height over a plane.</p>
+    <div data-figure="nb-unit"></div>
+    <p>A network adds the outputs of its hidden units, each scaled by a weight. Adding folded planes gives a surface that is flat in pieces and creased along every fold line. The network decides by the sign of the output, so its boundary is the line where the surface crosses height zero, and that line turns wherever it meets a crease.</p>
+    <div data-figure="nb-sum"></div>
+    <p>Nothing here is curved: the boundary is made of straight pieces. With more units the pieces get shorter and the polyline can follow any smooth boundary as closely as needed. Training is the search for where to put the folds.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module">
+// MakeMeClick engine: step-by-step explanatory figures.
+// One change per step, play stays inside the selected category, draw only when something changes.
+// Shared visual language: hairline strokes, fading grids, site palette, calm eased motion.
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const f2 = (x, n = 2) => (Math.abs(x) < .5 * 10 ** -n ? 0 : x).toFixed(n);
+const pad = (s, n) => String(s).padEnd(n);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+// KaTeX is optional. Without it, equations fall back to readable plain text.
+// Some chat viewers (Claude.ai artifacts) run KaTeX's script but block its stylesheet and fonts. Then render
+// native MathML, which browsers draw without any stylesheet.
+let mathOut = null;
+const katexStyled = () => {const p = document.createElement('span');p.className = 'katex';p.style.position = 'absolute';p.style.visibility = 'hidden';document.body.appendChild(p);const ok = /KaTeX/i.test(getComputedStyle(p).fontFamily);p.remove();return ok;};
+const tex = (s, display = false) => {
+  if (!globalThis.katex) return `<code class="fx-tex">${esc(s.replace(/\\htmlClass\{[^}]*\}/g, ''))}</code>`;
+  mathOut ??= katexStyled() ? 'htmlAndMathml' : 'mathml';
+  return globalThis.katex.renderToString(s, {displayMode: display, throwOnError: false, trust: true, strict: false, output: mathOut});
+};
+const P = pts => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+const poly = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}Z"${extra}/>`;
+const pline = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}"${extra}/>`;
+const seg = (a, b, cls, extra = '') => `<line class="${cls}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"${extra}/>`;
+const lab = (p, t, cls = 'fx-lab', dx = 0, dy = 0, extra = '') => `<text class="${cls}" x="${(p[0] + dx).toFixed(1)}" y="${(p[1] + dy).toFixed(1)}"${extra}>${t}</text>`;
+const dot = (p, cls = '') => `<circle class="fx-halo ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8"/><circle class="fx-dot ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6"/>`;
+const op = o => ` opacity="${Math.max(0, Math.min(1, o)).toFixed(3)}"`;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Orthographic camera. az turns about the vertical axis, el tilts the view down.
+// cam(p) gives [screenX, screenY, depth]; larger depth is farther. cam.view points from the scene to the viewer.
+function camera(az, el, scale, cx, cy) {
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const cam = ([x, y, z]) => {const X = x * ca - y * sa, Y = x * sa + y * ca;return [cx + scale * X, cy - scale * (z * ce + Y * se), Y * ce - z * se];};
+  cam.view = [-sa * ce, -ca * ce, se];
+  return cam;
+}
+
+// A height surface z = f(x, y) with depth: quads painted far to near, lit by their slope, fading into fog
+// toward the back. Returns SVG. opts: {x: [x0, x1], y: [y0, y1], n: [nx, ny], cls, fog (0..1), light}
+function surface(cam, f, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], [nx, ny] = opts.n || [20, 20];
+  const v = cam.view, L = norm(opts.light || [v[0] - .45, v[1] - .25, v[2] + .9]), quads = [];
+  let dmin = Infinity, dmax = -Infinity;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const xa = x0 + (x1 - x0) * i / nx, xb = x0 + (x1 - x0) * (i + 1) / nx, ya = y0 + (y1 - y0) * j / ny, yb = y0 + (y1 - y0) * (j + 1) / ny;
+    const w = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]].map(([x, y]) => [x, y, f(x, y)]);
+    const a = sub(w[2], w[0]), b = sub(w[3], w[1]), nrm = norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    const pts = w.map(cam), d = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+    dmin = Math.min(dmin, d);dmax = Math.max(dmax, d);
+    quads.push({pts, d, lit: Math.abs(dot3(nrm, L)), back: dot3(nrm, v) < 0});
+  }
+  const fog = opts.fog ?? .55, span = dmax - dmin || 1;
+  quads.sort((p, q) => q.d - p.d);
+  return `<g class="${opts.cls || 'fx-mesh fx-depth'}">` + batch(quads.map(q => {
+    const near = 1 - fog * (q.d - dmin) / span, lit = .35 + .65 * q.lit;
+    return {d: face(q.pts), fill: (q.back ? .035 : .05 + .13 * lit) * near, stroke: (.16 + .5 * lit) * near};
+  })) + '</g>';
+}
+
+// A closed polygon path with a fixed winding. Merged shapes must all wind the same way, or overlapping
+// pieces (the front and back of a bowl) cancel out under the nonzero fill rule and leave holes.
+function face(pts) {
+  let a = 0;for (let i = 0; i < pts.length; i++) {const p = pts[i], q = pts[(i + 1) % pts.length];a += p[0] * q[1] - q[0] * p[1];}
+  return P(a < 0 ? [...pts].reverse() : pts) + 'Z';
+}
+
+// Speed: draw many small shapes as a few paths. Items with (nearly) the same opacities share one <path>,
+// so a 500-quad surface costs about a dozen elements per frame. items: [{d, fill?, stroke?, opacity?}]
+function batch(items, cls = '', steps = 64) {
+  const q = v => v === undefined ? '' : (Math.round(v * steps) / steps).toFixed(3), groups = new Map();
+  for (const it of items) {const key = q(it.fill) + '|' + q(it.stroke) + '|' + q(it.opacity);if (!groups.has(key)) groups.set(key, []);groups.get(key).push(it.d);}
+  let out = '';
+  for (const [key, ds] of groups) {
+    const [f, s, o] = key.split('|'), style = (f ? `fill-opacity:${f};` : '') + (s ? `stroke-opacity:${s};` : '') + (o ? `opacity:${o};` : '');
+    if (o === '0.000' || (f === '0.000' && s === '0.000')) continue;
+    out += `<path${cls ? ` class="${cls}"` : ''} d="${ds.join('')}"${style ? ` style="${style}"` : ''}/>`;
+  }
+  return out;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => {const l = Math.hypot(...a) || 1;return [a[0] / l, a[1] / l, a[2] / l];};
+
+// Is a point on or above the height surface f hidden behind it? Marches toward the viewer and reports
+// whether the ray passes under the surface inside the domain. Use it to dim the hidden part of a path.
+function hidden(cam, f, p, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], reach = opts.reach ?? Math.hypot(x1 - x0, y1 - y0), n = opts.samples ?? 48, v = cam.view;
+  for (let i = 1; i <= n; i++) {
+    const t = reach * i / n, x = p[0] + v[0] * t, y = p[1] + v[1] * t, z = p[2] + v[2] * t;
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+    if (z < f(x, y) - (opts.eps ?? 1e-3)) return true;
+  }
+  return false;
+}
+// A 3D polyline that is solid where visible and faint where the surface hides it.
+function path3(cam, f, pts, cls = 'fx-curve', opts = {}) {
+  let out = '', run = [], was = null;
+  const flush = () => {if (run.length > 1) out += pline(run.map(cam), cls, was ? ' style="opacity:.22"' : '');};
+  for (const p of pts) {
+    const h = hidden(cam, f, p, opts);
+    if (was !== null && h !== was) {run.push(p);flush();run = [run[run.length - 2] ?? p];}
+    run.push(p);was = h;
+  }
+  flush();
+  return out;
+}
+
+// Move labels apart so they do not cover each other. labels: [{p: [x, y], t: 'text', size?}]
+// Returns the same labels with nudged positions; estimate widths from the font size.
+function spread(labels, opts = {}) {
+  const fs = opts.size ?? 13, gap = opts.gap ?? 2, placed = [];
+  const box = (l, y) => {const w = String(l.t).replace(/<[^>]+>/g, '').length * (l.size ?? fs) * .56, h = (l.size ?? fs) * 1.05, x = l.anchor === 'middle' ? l.p[0] - w / 2 : l.anchor === 'end' ? l.p[0] - w : l.p[0];return {x, y: y - h * .8, w, h};};
+  const hit = (a, b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+  return labels.map(l => {
+    let best = l.p[1];
+    for (let k = 0; k < 24; k++) {const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (fs * .55), b = box(l, l.p[1] + dy);if (!placed.some(q => hit(b, q))) {best = l.p[1] + dy;break;}}
+    placed.push(box(l, best));
+    return {...l, p: [l.p[0], best]};
+  });
+}
+
+// A grid that fades toward its edges through a radial mask.
+function fadeDefs(id) {return `<defs><radialGradient id="${id}g"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="${id}m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#${id}g)"/></mask></defs>`;}
+
+const icon = {
+  prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>',
+  next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3v10M10.5 3v10"/></svg>',
+  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg>'
+};
+const slider = (name, title, min, max, step, value) => `<label>${title}<output data-for="${name}">${value}</output><input name="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+const choice = (name, title, items) => `<label>${title}<select name="${name}">${items.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+
+let uid = 0, wantMore = false;
+// A render function calls again() while it runs a timed effect of its own.
+const again = () => {wantMore = true;};
+function figure(host, cfg) {
+  const id = 'fx' + (++uid), {W, H, steps} = cfg;
+  host.classList.add('fx');
+  host.tabIndex = 0;
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', cfg.title + '. Left and right arrows change the step, space plays or pauses.');
+  host.innerHTML = `<div class="fx-head">${(cfg.num ?? host.dataset.num) ? `<span class="fx-num">Figure ${cfg.num ?? host.dataset.num}</span>` : ''}<h3>${cfg.title}</h3></div>
+<div class="fx-stage"><p class="fx-caption" aria-live="polite"></p><svg class="fx-svg" viewBox="0 0 ${W} ${H}" role="img"></svg><pre class="fx-readout${cfg.readoutTop || cfg.readoutAt === 'top' ? ' fx-corner-top' : cfg.readoutAt === 'bottom' ? ' fx-corner-bottom' : ''}" aria-hidden="true"></pre></div>
+<div class="fx-eq"></div>
+<div class="fx-bar"><button type="button" class="fx-btn" data-act="prev" aria-label="Previous step">${icon.prev}</button><button type="button" class="fx-btn" data-act="play" aria-label="Pause">${icon.pause}</button><button type="button" class="fx-btn" data-act="next" aria-label="Next step">${icon.next}</button><ol class="fx-steps"></ol></div>
+${cfg.controls ? `<div class="fx-controls">${cfg.controls}</div>` : ''}
+<p class="fx-desc">${cfg.desc}</p>`;
+  // When the drawing is shown much smaller than its view box (a phone), scale label text up so it stays
+  // readable. Custom text classes can use calc(13px * var(--fx-ts, 1)) to follow along.
+  {const ratio = (host.clientWidth || W) / W;host.style.setProperty('--fx-ts', ratio < .72 ? Math.min(1.6, .8 / ratio).toFixed(2) : '1');}
+  const svg = host.querySelector('svg'), cap = host.querySelector('.fx-caption'), read = host.querySelector('.fx-readout'), eq = host.querySelector('.fx-eq'), playBtn = host.querySelector('[data-act=play]');
+  const s = {_push: 1, ...cfg.init}, t = {_push: 1, ...cfg.init};
+  cfg.tau = {_push: .9, ...cfg.tau};
+  let k = -1, playing = !reduce.matches, since = 0, last = 0, raf = 0, visible = false;
+  const sync = () => host.querySelectorAll('.fx-controls [name]').forEach(inp => {if (inp.name in t && document.activeElement !== inp) {inp.value = t[inp.name];} const o = host.querySelector(`output[data-for="${inp.name}"]`);if (o) o.textContent = cfg.format ? cfg.format(inp.name, inp.value) : inp.value;});
+  // Steps are grouped by a category select (cfg.groupBy, or the first select whose value the steps change).
+  // Prev, next, play and the step dots stay inside the category that is currently selected.
+  const selects = [...(cfg.controls || '').matchAll(/<select name="(\w+)"/g)].map(m => m[1]);
+  const gkey = cfg.groupBy === false ? null : cfg.groupBy ?? selects.find(n => new Set(steps.map((_, i) => String(cumulative(i)[n]))).size > 1);
+  function cumulative(i) {const st = {...cfg.init};for (let j = 0; j <= i; j++) Object.assign(st, steps[j].to);return st;}
+  const groups = steps.map((_, i) => gkey ? String(cumulative(i)[gkey]) : '');
+  host.dataset.group = gkey || '';
+  let list = steps.map((_, i) => i), group = null;
+  const pinned = {};  // other selects the reader chose stay as chosen while stepping
+  const setGroup = g => {
+    if (g === group) return;group = g;list = steps.map((_, i) => i).filter(i => !gkey || groups[i] === g);
+    host.querySelector('.fx-steps').innerHTML = list.map((i, n) => `<li><button type="button" data-step="${i}" aria-label="Step ${n + 1}: ${steps[i].caption}"></button></li>`).join('');
+    host.querySelector('.fx-bar').hidden = list.length < 2;
+  };
+  const move = d => {const n = list.indexOf(k);go(list[((n < 0 ? 0 : n + d) % list.length + list.length) % list.length]);};
+  const go = i => {
+    k = (i + steps.length) % steps.length;since = 0;clearTimeout(timer);timer = 0;
+    // Every step is the initial state plus steps 1..k, so jumping to any step lands in the same place.
+    for (const key in cfg.init) if (typeof cfg.init[key] !== 'object') t[key] = cfg.init[key];
+    for (let j = 0; j <= k; j++) Object.assign(t, steps[j].to);
+    Object.assign(t, pinned);
+    // Camera push: the step that answers the question can lean in a little. push: true or a scale like 1.08.
+    t._push = steps[k].push === true ? 1.06 : steps[k].push || 1;capDirty = true;
+    setGroup(groups[k]);
+    cap.textContent = steps[k].caption;svg.setAttribute('aria-label', steps[k].caption);
+    host.querySelectorAll('.fx-steps button').forEach(b => b.toggleAttribute('aria-current', +b.dataset.step === k));
+    if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);
+    sync();kick();
+  };
+  const setPlay = p => {playing = p;clearTimeout(timer);timer = 0;playBtn.innerHTML = p ? icon.pause : icon.play;playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play');since = 0;kick();};
+  let timer = 0, dirty = true;
+  // The camera push never pushes a label out of frame: the scale is capped by the labels' room to grow.
+  let pushCap = Infinity, capDirty = true;
+  const pushed = (body, k, px, py) => `<g transform="translate(${px} ${py}) scale(${k.toFixed(4)}) translate(${-px} ${-py})">${body}</g>`;
+  const capFor = (px, py) => {let cap = Infinity;for (const t of svg.querySelectorAll('g[transform] text')) {let b;try {b = t.getBBox();} catch {continue;}if (!b.width) continue;
+    for (const [v, lo, hi, c] of [[b.x, 0, W, px], [b.x + b.width, 0, W, px], [b.y, 0, H, py], [b.y + b.height, 0, H, py]]) {const d = v - c;if (d > 1e-6) cap = Math.min(cap, (hi - 2 - c) / d);else if (d < -1e-6) cap = Math.min(cap, (lo + 2 - c) / d);}}
+    return Math.max(1, cap);};
+  const draw = () => {wantMore = false;const [px, py] = cfg.pushAt || [W / 2, H / 2], body = cfg.render(s, id);let k = Math.min(s._push ?? 1, pushCap);
+    svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);
+    // Measuring labels forces layout, so do it once per step, not every frame.
+    if (k - 1 > 1e-3 && capDirty) {capDirty = false;const cap = capFor(px, py);if (cap < k - 1e-4) {pushCap = cap;k = cap;svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);}}read.textContent = cfg.readout(s);const more = wantMore;wantMore = false;return more;};
+  const frame = now => {
+    raf = 0;const dt = Math.min(.05, last ? (now - last) / 1000 : 0);last = now;
+    let moving = false;
+    for (const key in t) {
+      if (typeof t[key] !== 'number') {if (s[key] !== t[key]) {s[key] = t[key];dirty = true;}continue;}
+      if (typeof s[key] !== 'number' || !Number.isFinite(s[key])) {s[key] = t[key];dirty = true;continue;}
+      const tau = reduce.matches ? 0 : (cfg.tau?.[key] ?? .35), d = t[key] - s[key];
+      if (d === 0) continue;
+      // Snap once the remaining gap is invisible, relative to the size of the value.
+      if (!tau || Math.abs(d) < 5e-4 * Math.max(1, Math.abs(t[key]))) s[key] = t[key];else {s[key] += d * (1 - Math.exp(-dt / tau));moving = true;}
+      dirty = true;
+    }
+    // Draw only when something changed; a figure may ask for more frames for its own timed effects.
+    let more = false;
+    if (dirty) {dirty = false;more = draw();}
+    if (playing) {since += dt;if (since > (steps[k].hold ?? 3.4) + 1.5) {move(1);return;}}
+    if (moving || more) {if (more) dirty = true;raf = requestAnimationFrame(frame);return;}
+    last = 0;
+    // Settled: wait for the next step with a timer instead of drawing frames.
+    if (playing && visible) {clearTimeout(timer);timer = setTimeout(() => {timer = 0;if (playing && visible) move(1);}, Math.max(0, (steps[k].hold ?? 3.4) - since) * 1000);}
+  };
+  function kick() {dirty = true;if (!raf && visible) {last = 0;raf = requestAnimationFrame(frame);}}
+  const setVisible = v => {visible = v && !document.hidden;if (visible) kick();else {clearTimeout(timer);timer = 0;if (raf) {cancelAnimationFrame(raf);raf = 0;}}};
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button');if (!b) return;
+    if (b.dataset.act === 'play') setPlay(!playing);
+    else if (b.dataset.act === 'prev') {setPlay(false);move(-1);}
+    else if (b.dataset.act === 'next') {setPlay(false);move(1);}
+    else if (b.dataset.step) {setPlay(false);go(+b.dataset.step);}
+  });
+  host.addEventListener('input', e => {const n = e.target.name;if (!n) return;
+    if (gkey && n === gkey) {for (const key in pinned) delete pinned[key];const first = groups.indexOf(String(e.target.value));if (first >= 0) {go(first);setPlay(!reduce.matches && list.length > 1);return;}setGroup(String(e.target.value));}
+    if (e.target.tagName === 'SELECT' && n !== gkey) pinned[n] = e.target.value;
+    setPlay(false);const v = e.target.type === 'range' ? +e.target.value : e.target.value;t[n] = v;cfg.onInput?.(t, n, v);if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);sync();kick();});
+  host.addEventListener('keydown', e => {
+    if (e.target.matches('input,select')) return;
+    if (e.key === 'ArrowRight') {setPlay(false);move(1);e.preventDefault();}
+    else if (e.key === 'ArrowLeft') {setPlay(false);move(-1);e.preventDefault();}
+    else if (e.key === ' ' && e.target === host) {setPlay(!playing);e.preventDefault();}
+  });
+  if (cfg.rotate) {
+    let drag = null;
+    svg.addEventListener('pointerdown', e => {drag = {x: e.clientX, y: e.clientY, az: t.az, el: t.el};svg.setPointerCapture(e.pointerId);setPlay(false);});
+    svg.addEventListener('pointermove', e => {if (!drag) return;const [a0, a1, e0, e1] = cfg.rotate;t.az = Math.max(a0, Math.min(a1, drag.az + (e.clientX - drag.x) / 160));t.el = Math.max(e0, Math.min(e1, drag.el + (e.clientY - drag.y) / 220));kick();});
+    svg.addEventListener('pointerup', () => drag = null);
+    svg.classList.add('fx-rotatable');
+  }
+  let inView = false;
+  new IntersectionObserver(entries => {inView = entries[entries.length - 1].isIntersecting;setVisible(inView);}, {rootMargin: '120px 0px'}).observe(host);
+  document.addEventListener('visibilitychange', () => setVisible(inView));
+  reduce.addEventListener?.('change', () => setPlay(false));
+  playBtn.innerHTML = playing ? icon.pause : icon.play;
+  go(0);
+  draw();
+}
+
+
+// Figures live in separate modules named by data-module. A module is fetched and mounted
+// only when its figure comes within reach of the viewport, so long posts stay light.
+const figures = {}, loading = {}, ready = () => document.readyState !== 'loading';
+const HASH = '__FX_HASHES__';
+const hashes = HASH.startsWith('{') ? JSON.parse(HASH) : {};
+let numbered = false;
+function number() {if (numbered) return;numbered = true;document.querySelectorAll('[data-figure]').forEach((el, i) => {if (!el.dataset.num) el.dataset.num = i + 1;});}
+// Narrow containers get a compact layout: figures read compact(host) and lay out for a phone.
+// Crossing the breakpoint (rotating a phone, resizing a window) remounts the figure.
+const compact = host => (host.clientWidth || innerWidth) < 520;
+function mount(el) {
+  const fn = figures[el.dataset.figure];if (!fn || el.dataset.mounted || !ready()) return;
+  el.dataset.mounted = 1;const was = compact(el);fn(el);
+  if (!globalThis.ResizeObserver) return;
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => {if (compact(el) === was || !el.isConnected) return;ro.disconnect();const n = el.cloneNode(false);delete n.dataset.mounted;el.replaceWith(n);mount(n);}));
+  ro.observe(el);
+}
+function load(el) {
+  const mod = el.dataset.module;
+  if (mod && !loading[mod]) loading[mod] = import(`./${mod}.js${hashes[mod + '.js'] ? '?v=' + hashes[mod + '.js'] : ''}`);
+  (loading[mod] || Promise.resolve()).then(() => mount(el));
+}
+export function register(name, fn) {figures[name] = fn;document.querySelectorAll(`[data-figure="${name}"][data-near]`).forEach(mount);}
+const FX = {register, figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+globalThis.FX = FX;
+function start() {
+  number();
+  const io = new IntersectionObserver(entries => entries.forEach(e => {if (e.isIntersecting) {io.unobserve(e.target);e.target.dataset.near = 1;load(e.target);}}), {rootMargin: '800px 0px'});
+  document.querySelectorAll('[data-figure]').forEach(el => io.observe(el));
+}
+if (ready()) start();else addEventListener('DOMContentLoaded', start, {once: true});
+export {figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+
+</script>
+<script type="module">
+// How does a neural network bend a straight line into a curve? Two figures: one ReLU unit is a folded plane;
+// adding folded planes bends the line where the output crosses zero.
+const {register, figure, camera, compact, f2, pad, poly, pline, seg, lab, op, lerp, slider, hidden, batch, face} = globalThis.FX;
+
+// ---------------------------------------------------------------- the model
+const relu = v => Math.max(0, v);
+// The small network of figure 2, weights fixed by hand (two inputs x, y; five ReLU units; one output):
+//   f(x, y) = 1·relu(y + 2) − ½·relu(x) − ½·relu(−x) − 1·relu(x − 1) − 1·relu(−x − 1) − 1
+// On the drawn square, y + 2 ≥ 0, so the first unit is a plain tilted plane and the zero line is
+//   y = −1 + ½|x| + relu(|x| − 1): a polyline through (0, −1), (±1, −0.5), (±2, 1),
+// which follows the parabola y = x²/2 − 1 to within 0.125.
+// k2 and k3 scale the units added in steps 2 and 3, so the figure can grow the network one fold at a time.
+const net = (x, y, k2, k3) => relu(y + 2) - .5 * k2 * (relu(x) + relu(-x)) - k3 * (relu(x - 1) + relu(-x - 1)) - 1;
+const truth = (x, y) => y > x * x / 2 - 1;   // the curve that labels the points
+// Points: fixed pseudo-random sample, labelled by the parabola, at least 0.25 away from it (so 5 units get every one).
+const POINTS = (() => {
+  let st = 1013632;   // fixed seed; a sample where each added fold fixes some points (38, 44, 48 of 48)
+  const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pts = [];
+  while (pts.length < 48) {const x = rnd() * 3.8 - 1.9, y = rnd() * 3.8 - 1.9;if (Math.abs(y - (x * x / 2 - 1)) > .25) pts.push([x, y, truth(x, y)]);}
+  return pts;
+})();
+const correct = (k2, k3) => POINTS.filter(([x, y, up]) => (net(x, y, k2, k3) > 0) === up).length;
+
+const css = `.fx .nb-mesh path{stroke-width:.55;stroke-linejoin:round}
+.fx .nb-pos{fill:var(--mmc-accent);fill-opacity:.1;stroke:var(--mmc-accent);stroke-opacity:.45}
+.fx .nb-neg{fill:var(--mmc-second);fill-opacity:.1;stroke:var(--mmc-second);stroke-opacity:.45}
+.fx .nb-flat{fill:var(--mmc-muted);fill-opacity:.05;stroke:var(--mmc-muted);stroke-opacity:.35}
+.fx .nb-floor{fill:none;stroke:var(--mmc-muted);stroke-opacity:.5;stroke-width:.8}
+.fx .nb-bound{fill:none;stroke:var(--mmc-text);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.fx .nb-crease{stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:5 4}
+.fx .nb-pa{fill:var(--mmc-accent)}.fx .nb-pb{fill:var(--mmc-second)}
+.fx .nb-wrong{fill:none;stroke:var(--mmc-text);stroke-width:1.3}
+.fx .nb-sea{fill:var(--mmc-bg);fill-opacity:.72;stroke:var(--mmc-text);stroke-opacity:.35;stroke-width:.8}`;
+if (!document.getElementById('nb-style')) {const st = document.createElement('style');st.id = 'nb-style';st.textContent = css;document.head.appendChild(st);}
+
+// ---------------------------------------------------------------- shared 3D drawing
+const R = 2, ZS = .45, N = 16;   // square [-2, 2]², height scale, mesh resolution
+// The engine's surface() lit by slope and fogged with depth, here with one colour per sign of the output
+// (purple above zero, teal below) and split at height zero so a "sea level" plane can sit between the halves.
+function surface(cam, fn, split = false) {
+  const quads = [], v = cam.view, Lt = unit([v[0] - .45, v[1] - .25, v[2] + .9]);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const x0 = -R + 2 * R * i / N, x1 = -R + 2 * R * (i + 1) / N, y0 = -R + 2 * R * j / N, y1 = -R + 2 * R * (j + 1) / N;
+    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [x, y, fn(x, y)]);
+    const m = (c[0][2] + c[1][2] + c[2][2] + c[3][2]) / 4, flat = c.every(p => Math.abs(p[2]) < 1e-9);
+    const w = c.map(([x, y, z]) => [x, y, z * ZS]), a = sub(w[2], w[0]), b = sub(w[3], w[1]);
+    const n = unit([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    const pts = w.map(cam);
+    quads.push({d: pts.reduce((s, p) => s + p[2], 0) / 4, pts, m, lit: Math.abs(dot3(n, Lt)), cls: flat ? 'nb-flat' : m > 0 ? 'nb-pos' : 'nb-neg'});
+  }
+  const dmin = Math.min(...quads.map(q => q.d)), span = (Math.max(...quads.map(q => q.d)) - dmin) || 1;
+  quads.sort((a, b) => b.d - a.d);
+  // Same-looking quads share one path per class (far fewer elements, so camera moves stay smooth).
+  const draw = list => ['nb-flat', 'nb-pos', 'nb-neg'].map(cls => batch(list.filter(q => q.cls === cls).map(q => {
+    const near = 1 - .55 * (q.d - dmin) / span, lit = .35 + .65 * q.lit, flat = cls === 'nb-flat';
+    return {d: face(q.pts), fill: (flat ? .05 : .04 + .12 * lit) * near, stroke: (flat ? .3 : .18 + .5 * lit) * near};
+  }), cls, 200)).join('');
+  if (!split) return draw(quads);
+  return {below: draw(quads.filter(q => q.m <= 0)), above: draw(quads.filter(q => q.m > 0))};
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = a => {const l = Math.hypot(...a) || 1;return [a[0] / l, a[1] / l, a[2] / l];};
+function floor(cam, id, s) {
+  const out = [];
+  let g = '';
+  for (let k = -R; k <= R + 1e-9; k += .5) g += seg(cam([k, -R, 0]), cam([k, R, 0]), 'fx-grid') + seg(cam([-R, k, 0]), cam([R, k, 0]), 'fx-grid');
+  out.push(`<g mask="url(#${id}m)">${g}</g>`, poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, y]) => cam([x, y, 0])), 'nb-floor'));
+  out.push(seg(cam([-R, 0, 0]), cam([R + .35, 0, 0]), 'fx-axis'), seg(cam([0, -R, 0]), cam([0, R + .35, 0]), 'fx-axis'));
+  out.push(lab(cam([R + .5, 0, 0]), 'x', 'fx-lab', -3, 5), lab(cam([0, R + .5, 0]), 'y', 'fx-lab', -3, 5));
+  return out.join('');
+}
+// Where a line a·x + b·y + c = 0 crosses the square, as two points (or null).
+function clipLine(a, b, c) {
+  const hits = [];
+  for (const x of [-R, R]) if (Math.abs(b) > 1e-9) {const y = -(a * x + c) / b;if (y >= -R - 1e-9 && y <= R + 1e-9) hits.push([x, y]);}
+  for (const y of [-R, R]) if (Math.abs(a) > 1e-9) {const x = -(b * y + c) / a;if (x >= -R - 1e-9 && x <= R + 1e-9) hits.push([x, y]);}
+  return hits.length >= 2 ? [hits[0], hits.find(h => Math.hypot(h[0] - hits[0][0], h[1] - hits[0][1]) > 1e-6) || hits[1]] : null;
+}
+
+// ---------------------------------------------------------------- figure 1: one unit
+register('nb-unit', host => {const C = compact(host), W = C ? 440 : 600;return figure(host, {
+  W, H: C ? 300 : 320,
+  title: 'One hidden unit is a plane, folded flat',
+  desc: 'A unit with two inputs computes w₁x + w₂y + b, a tilted plane, then ReLU keeps the positive side and sets the negative side to 0. The crease (dashed) is the line w₁x + w₂y + b = 0. Here w = (cos θ, sin θ), so θ turns the crease and b slides it. Drag the figure to turn it.',
+  controls: slider('th', 'Weight direction θ (degrees)', 0, 360, 5, 30) + slider('b', 'Bias b', -1.5, 1.5, .05, 0),
+  init: {az: -.55, el: .52, fold: 0, th: 30, b: 0},
+  tau: {az: .8, el: .8, fold: .7, th: .9, b: .7},
+  rotate: [-1.4, .5, .1, 1.3],
+  steps: [
+    {caption: 'A hidden unit first computes a tilted plane: w·x + b.', to: {fold: 0, th: 30, b: 0, az: -.55, el: .52}, hold: 2.8},
+    {caption: 'ReLU sets every negative value to 0. The plane folds flat along a line.', to: {fold: 1}, hold: 4},
+    {caption: 'The weights turn the direction of the fold.', to: {th: 150}, hold: 3.6},
+    {caption: 'The bias slides the fold line across the input plane.', to: {b: .8}, hold: 3.6}
+  ],
+  format: (n, v) => n === 'th' ? `${Math.round(v)}°` : f2(+v),
+  equation: k => k < 1 ? 'h(x,y) = w_1x + w_2y + b' : 'h(x,y) = \\max(0,\\; w_1x + w_2y + b)',
+  readout: s => {const t = s.th * Math.PI / 180;return `w = (${f2(Math.cos(t))}, ${f2(Math.sin(t))})\nb = ${f2(s.b)}`;},
+  render: (s, id) => {
+    const cam = camera(s.az, s.el, C ? 56 : 64, W / 2, C ? 158 : 165), t = s.th * Math.PI / 180, w1 = Math.cos(t), w2 = Math.sin(t);
+    const fn = (x, y) => {const l = w1 * x + w2 * y + s.b;return lerp(l, relu(l), s.fold);};
+    const out = [floor(cam, id, s), `<g class="nb-mesh">${surface(cam, fn)}</g>`];
+    const cr = clipLine(w1, w2, s.b);
+    if (cr) out.push(seg(cam([...cr[0], 0]), cam([...cr[1], 0]), 'nb-crease', op(s.fold)));
+    out.push(seg(cam([-R, -R, 0]), cam([-R, -R, 1.5]), 'fx-axis'), lab(cam([-R, -R, 1.65]), 'h', 'fx-lab', -4, 0, op(Math.cos(s.el) * 1.2)));
+    return out.join('');
+  }
+});});
+
+// ---------------------------------------------------------------- figure 2: folds add up to a bent boundary
+register('nb-sum', host => {const C = compact(host), W = C ? 440 : 600, shore = {key: '', pts: []};return figure(host, {
+  W, H: C ? 360 : 390,
+  title: 'Adding folded planes bends the boundary',
+  desc: 'The network has two inputs, five ReLU units and one output f. Weights are set by hand to show the mechanism: f = relu(y + 2) − ½relu(x) − ½relu(−x) − relu(x − 1) − relu(−x − 1) − 1. Purple is f > 0, teal is f < 0, and the bold line is f = 0, the decision boundary. The 48 points are labelled by the curve y = x²/2 − 1 and lie at least 0.25 from it. A trained network finds its own folds; the geometry is the same. Drag the figure to turn it.',
+  init: {az: -.55, el: .5, k2: 0, k3: 0, mesh: 1, sea: 0},
+  tau: {az: .9, el: .9, k2: .8, k3: .8, mesh: .6, sea: .6},
+  rotate: [-1.4, .5, .1, 1.5707],
+  steps: [
+    {caption: 'With one unit the output is a tilted plane. It crosses zero along a straight line.', to: {k2: 0, k3: 0, mesh: 1, sea: 0, az: -.55, el: .5}, hold: 3.6},
+    {caption: 'Two more units fold it along x = 0. The zero line now bends once.', to: {k2: 1}, hold: 3.8},
+    {caption: 'Two more fold it at x = ±1. The line bends in three places.', to: {k3: 1}, hold: 4},
+    {caption: 'Flood it to height zero: the shoreline is the decision boundary.', to: {sea: 1}, hold: 4.6, push: true},
+    {caption: 'From above, the bent shoreline separates the two classes. Every point is on its side.', to: {az: 0, el: 1.5707, mesh: .45, sea: 0}, hold: 4.8},
+    {caption: 'Each extra pair of units adds a bend; with enough bends the line can follow any curve.', to: {az: -.55, el: .5, mesh: 1}, hold: 4}
+  ],
+  equation: () => C ? 'f(\\mathbf{x}) = \\textstyle\\sum_i v_i\\,\\mathrm{relu}(\\mathbf{w}_i\\cdot\\mathbf{x} + b_i) + c' : 'f(\\mathbf{x}) = \\sum_i v_i \\max(0,\\; \\mathbf{w}_i\\cdot\\mathbf{x} + b_i) + c, \\qquad \\text{boundary: } \\htmlClass{fx-a}{f(\\mathbf{x}) = 0}',
+  readout: s => {const u = 1 + 2 * Math.round(s.k2) + 2 * Math.round(s.k3), bends = Math.round(s.k2) + 2 * Math.round(s.k3);return `units   ${u}\nbends   ${bends}\ncorrect ${correct(s.k2, s.k3)}/${POINTS.length}`;},
+  render: (s, id) => {
+    const tv = Math.max(0, (s.el - .5) / 1.07), cam = camera(s.az, s.el, (C ? 54 : 62) + (C ? 12 : 16) * tv, W / 2, (C ? 186 : 200) + (C ? 12 : 14) * tv), fn = (x, y) => net(x, y, s.k2, s.k3), out = [floor(cam, id, s)];
+    const surf = surface(cam, fn, true);
+    out.push(`<g class="nb-mesh"${op(s.mesh)}>${surf.below}</g>`);
+    // Sea level: the plane f = 0. Parts of the surface below it sink out of sight; the shoreline is the boundary.
+    if (s.sea > .01) out.push(poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, y]) => cam([x, y, 0])), 'nb-sea', op(s.sea)));
+    // Seen from the side, the raised surface passes in front of points on the floor; from above, points stay on top.
+    const above = `<g class="nb-mesh"${op(s.mesh)}>${surf.above}</g>`, fromAbove = s.el > 1.1;
+    if (fromAbove) out.push(above);
+    // The decision boundary f = 0, found by bisection in y (f increases with y on the square).
+    // The shoreline only depends on the weights, so it is solved once per weight setting and reused while the camera moves.
+    const key = s.k2.toFixed(4) + ',' + s.k3.toFixed(4);
+    if (shore.key !== key) {
+      shore.key = key;shore.pts = [];
+      for (let i = 0; i <= 120; i++) {
+        const x = -R + 2 * R * i / 120;let lo = -R, hi = R;
+        if (fn(x, lo) > 0 || fn(x, hi) < 0) continue;
+        for (let it = 0; it < 22; it++) {const m = (lo + hi) / 2;if (fn(x, m) > 0) hi = m;else lo = m;}
+        shore.pts.push([x, (lo + hi) / 2, 0]);
+      }
+    }
+    const line = shore.pts.map(cam);
+    if (line.length > 1) out.push(pline(line, 'nb-bound'));
+    // The points, on the floor; a ring marks every point on the wrong side.
+    // Points sit on the floor. From the side the raised surface stands in front of some of them: hidden()
+    // marches from each point toward the viewer, and the points the surface covers are drawn faint.
+    if (!fromAbove) out.push(above);
+    const hz = (x, y) => fn(x, y) * ZS * s.mesh, dom = {x: [-R, R], y: [-R, R], reach: 4 * R, samples: 28};
+    for (const [x, y, up] of POINTS) {
+      const p = cam([x, y, 0]), ok = (fn(x, y) > 0) === up, hid = !fromAbove && hidden(cam, hz, [x, y, 0], dom);
+      const o = hid ? ' style="opacity:.28"' : '';
+      out.push(`<circle class="${up ? 'nb-pa' : 'nb-pb'}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2"${o}/>`);
+      if (!ok) out.push(`<circle class="nb-wrong" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="7"${o}/>`);
+    }
+    out.push(seg(cam([-R, -R, 0]), cam([-R, -R, 1.5]), 'fx-axis'), lab(cam([-R, -R, 1.65]), 'f', 'fx-lab', -4, 0, op(Math.cos(s.el) * 1.2)));
+    return out.join('');
+  }
+});});
+
+</script>
+</body>
+</html>

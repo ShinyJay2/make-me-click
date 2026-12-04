@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why is 0.1 + 0.2 not 0.3? | MakeMeClick</title>
+<meta name="description" content="One or two sentences that answer the question directly. The figures below show why.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Floating point</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>Why is 0.1 + 0.2 not 0.3?</h1>
+  <p class="mmc-gist">Neither 0.1 nor 0.2 can be stored exactly in binary, so both are saved slightly too large. Their tiny errors add up to land exactly halfway between two storable numbers, and the tie rounds up to 0.30000000000000004.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>Every language that uses standard 64-bit floating point prints the same thing for <code>0.1 + 0.2</code>: <code>0.30000000000000004</code>. Nothing is broken. Three ordinary steps produce it, and each one is exact.</p>
+    <p>First, one tenth is a perfectly finite number in base 10, but in base 2 it never ends.</p>
+    <div data-figure="fp-bits"></div>
+    <p>A computer has to stop somewhere. A double keeps 52 bits after the leading 1 and rounds the rest away.</p>
+    <div data-figure="fp-cut"></div>
+    <p>The same happens to 0.2 (it is 0.1 with the exponent raised by one) and to 0.3. Each stored value is off by a fraction of the gap between neighbouring doubles. When the two errors are added, they happen to land on the worst possible spot.</p>
+    <div data-figure="fp-line"></div>
+    <p>So <code>0.1 + 0.2 == 0.3</code> is false: the left side is the double just above 0.3, the right side the double just below it. Compare floating-point results with a tolerance, or use decimal or integer arithmetic (cents, not dollars) when exact decimal values matter.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

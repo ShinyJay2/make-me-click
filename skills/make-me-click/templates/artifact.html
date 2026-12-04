@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{QUESTION}}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<style>
+{{ENGINE_CSS}}
+/* Inline in a chat: no page chrome, transparent ground, fluid width, height set by the content.
+   If the chat exposes its theme as CSS variables (--foreground, --muted-foreground, --border), text and
+   lines follow it; the accent stays MakeMeClick purple, light or dark to match. */
+:root{--mmc-text:var(--foreground,#16141f);--mmc-muted:var(--muted-foreground,#6a6779);--mmc-line:var(--border,#e4e2ec);--mmc-grid:var(--border,#e4e2ec);--mmc-bg:var(--background,#fff)}
+:root[data-theme=dark]{--mmc-text:var(--foreground,#e9e7f2);--mmc-muted:var(--muted-foreground,#a19db3);--mmc-line:var(--border,#2a2737);--mmc-grid:var(--border,#3a3550);--mmc-bg:var(--background,#0d0b14)}
+html,body{background:transparent!important}
+body{margin:0;color:var(--mmc-text);font:16px/1.65 var(--mmc-serif)}
+.mmc-a{max-width:820px}
+.mmc-a .mmc-q{font:400 22px/1.3 var(--mmc-serif);margin:0 0 6px}
+.mmc-a .mmc-g{color:var(--mmc-muted);margin:0 0 4px}
+.mmc-a .fx{margin:18px 0 8px}
+.mmc-a .mmc-p p{margin:0 0 12px}
+.mmc-a .mmc-credit{font:11px var(--mmc-ui);color:var(--mmc-muted);margin:14px 0 0}
+.mmc-a .mmc-credit a{color:inherit}
+</style>
+</head>
+<body>
+<div class="mmc-a">
+  <h2 class="mmc-q">{{QUESTION}}</h2>
+  <p class="mmc-g">{{GIST}}</p>
+  <div class="mmc-p">{{BODY}}</div>
+  <p class="mmc-credit">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a></p>
+</div>
+<script>
+// Match the chat: dark when the host's text colour is light, else follow the system setting.
+(function(){var r=document.documentElement;function lum(c){var m=c.match(/[\d.]+/g);if(!m)return null;return (0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255;}
+function sync(){var f=getComputedStyle(r).getPropertyValue('--foreground').trim(),dark;if(f){var p=document.createElement('i');p.style.color=f;document.body.appendChild(p);var l=lum(getComputedStyle(p).color);p.remove();dark=l!==null&&l>.5;}else dark=matchMedia('(prefers-color-scheme: dark)').matches;
+if((r.dataset.theme==='dark')!==dark)r.dataset.theme=dark?'dark':'light';}
+sync();new MutationObserver(sync).observe(r,{attributes:true,attributeFilter:['style','class']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',sync);setInterval(sync,1500);})();
+</script>
+<script type="module">
+{{ENGINE_JS}}
+</script>
+<script type="module">
+{{FIGURES_JS}}
+</script>
+</body>
+</html>

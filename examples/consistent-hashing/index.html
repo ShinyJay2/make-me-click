@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why does consistent hashing move so few keys when a server joins? | MakeMeClick</title>
+<meta name="description" content="With hash mod N, every key’s server depends on N, so adding a server changes the answer for almost every key. On a hash ring, a key only depends on the nearest server clockwise, so a new server can only take the keys in the one arc it lands in, about 1/(N + 1) of them.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>Distributed systems</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>Why does consistent hashing move so few keys when a server joins?</h1>
+  <p class="mmc-gist">With hash mod N, every key’s server depends on N, so adding a server changes the answer for almost every key. On a hash ring, a key only depends on the nearest server clockwise, so a new server can only take the keys in the one arc it lands in, about 1/(N + 1) of them.</p>
+  <div class="mmc-body">
+    <p>A cache or a sharded database spreads its keys over several servers, and every client must be able to work out which server holds a key without asking anyone. The obvious rule is to hash the key to a number and take the remainder after dividing by the number of servers. It spreads keys evenly and costs one division.</p>
+    <p>The trouble starts when the cluster changes size. Every key whose server changes has to be copied across the network, and until it is, every lookup for it misses. Pick a rule in the figure, then watch what one extra server does.</p>
+    <div data-figure="ch-assign"></div>
+    <p>The remainder rule fails because the divisor is part of every answer: change N and the remainder of almost every hash changes with it. A key stays put only when its hash happens to give the same remainder for N and N + 1, which is about one key in N + 1.</p>
+    <p>The ring removes N from the rule. Servers and keys are hashed onto the same circle, and a key belongs to the next server clockwise. A new server lands at one point and takes over the stretch just before it. Keys anywhere else on the circle still meet the same server first, so they stay where they are.</p>
+    <div data-figure="ch-scale"></div>
+    <p>The gap widens as the cluster grows: at ten servers, the remainder rule moves about 91% of the data for one new machine, while the ring moves about 9%. That is why systems such as Amazon Dynamo, Apache Cassandra and many caching clients place keys on a ring, usually with many points per server so that every machine gets a fair share.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>

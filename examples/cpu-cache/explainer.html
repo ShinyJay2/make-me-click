@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why is looping over rows faster than columns? | MakeMeClick</title>
+<meta name="description" content="Memory reaches the CPU in 64-byte lines, not one number at a time. Walking along a row uses every number in each line it loads; walking down a column uses one number per line and throws the rest away.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<style>
+/* MakeMeClick engine styles. Theme with the --mmc-* tokens; everything else follows them. */
+:root{--mmc-bg:#ffffff;--mmc-text:#16141f;--mmc-muted:#6a6779;--mmc-line:#e4e2ec;--mmc-accent:#4b2cd6;--mmc-second:#19747b;--mmc-grid:#e4e2ec;
+--mmc-serif:Newsreader,Georgia,'Times New Roman',serif;--mmc-ui:Inter,'Helvetica Neue',Arial,sans-serif;--mmc-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}}
+:root[data-theme=dark]{--mmc-bg:#0d0b14;--mmc-text:#e9e7f2;--mmc-muted:#a19db3;--mmc-line:#2a2737;--mmc-accent:#a88bff;--mmc-second:#73c6c1;--mmc-grid:#3a3550}
+.fx{--fx-mono:var(--mmc-mono);margin:64px 0 72px;outline:none}
+html[data-theme=dark] .fx{--viz-secondary:#73c6c1}
+.fx:focus-visible{outline:1px solid var(--mmc-muted);outline-offset:8px}
+.fx-head{margin-bottom:10px}
+.fx-num{display:block;font:600 11px var(--mmc-ui,Arial,sans-serif);letter-spacing:.16em;text-transform:uppercase;color:var(--mmc-muted);margin-bottom:6px}
+.fx-head h3{font-family:var(--mmc-serif,Georgia,serif);font-size:24px;font-weight:400;margin:0}
+.fx-stage{position:relative;border-top:1px solid var(--mmc-line);border-bottom:1px solid var(--mmc-line)}
+.fx-caption{margin:12px 0 4px;min-height:1.3em;font-family:var(--mmc-serif,Georgia,serif);font-size:17px;line-height:1.3;color:var(--mmc-text)}
+.fx-svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none}
+.fx-rotatable{cursor:grab}.fx-rotatable:active{cursor:grabbing}
+.fx-readout{display:block;width:max-content;max-width:100%;margin:2px 0 10px auto;padding:0;background:none!important;border:0!important;font:11.5px/1.55 var(--fx-mono);color:var(--mmc-muted);white-space:pre;pointer-events:none}
+.fx-eq{min-height:56px;font-size:15px;color:var(--mmc-text);overflow-x:auto;overflow-y:hidden}
+.fx-eq .katex-display{margin:14px 0 4px}
+.fx-eq .fx-a{color:var(--mmc-accent)}.fx-eq .fx-b{color:var(--mmc-second)}
+.fx-bar{display:flex;align-items:center;gap:4px;margin:6px 0 10px}
+.fx-btn{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--mmc-line);border-radius:50%;background:none;color:var(--mmc-text);cursor:pointer;padding:0}
+.fx-btn:hover{border-color:var(--mmc-muted)}
+.fx-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fx-btn[data-act=play] svg path[d^="M5 3v10"]{fill:currentColor}
+.fx-steps{display:flex;gap:2px;list-style:none;margin:0 0 0 10px;padding:0}
+.fx-steps li{margin:0!important}
+.fx-steps button{display:block;width:22px;height:22px;border:0;background:none;padding:0;cursor:pointer;position:relative}
+.fx-steps button::after{content:'';position:absolute;left:4px;right:4px;top:10px;height:1.5px;border-radius:1px;background:var(--mmc-line);transition:background .3s}
+.fx-steps button[aria-current]::after{background:var(--mmc-accent)}
+.fx-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 22px;padding:12px 0 14px;border-bottom:1px solid var(--mmc-line)}
+.fx-controls label{display:block;font:500 13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text)}
+.fx-controls output{float:right;font:12px var(--fx-mono);color:var(--mmc-accent)}
+.fx-controls input[type=range]{display:block;width:100%;margin:10px 0 0;accent-color:var(--mmc-accent)}
+.fx-controls select{display:block;width:100%;margin-top:7px;padding:7px 8px;font:13px var(--mmc-ui,Arial,sans-serif);color:var(--mmc-text);background:transparent;border:1px solid var(--mmc-line);border-radius:4px}
+.fx-desc{font-size:15px;line-height:1.65;color:var(--mmc-muted);margin:14px 0 0}
+/* drawing */
+.fx-svg *{vector-effect:non-scaling-stroke}
+.fx-grid{stroke:var(--mmc-grid);stroke-width:.7}
+.fx-axis{stroke:var(--mmc-muted);stroke-width:.9;opacity:.8}
+.fx-lab{font-family:var(--mmc-serif,Georgia,serif);font-style:italic;font-size:calc(15px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-tick{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(12px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-op{font-family:var(--mmc-serif,Georgia,serif);font-size:calc(18px * var(--fx-ts, 1));fill:var(--mmc-muted)}
+.fx-lab.fx-a{fill:var(--mmc-accent)}.fx-lab.fx-b,.fx-tick.fx-b{fill:var(--mmc-second)}
+.fx-mesh path{fill:var(--mmc-accent);fill-opacity:.07;stroke:var(--mmc-accent);stroke-opacity:.38;stroke-width:.55;stroke-linejoin:round}
+.fx-plane{fill:var(--mmc-text);fill-opacity:.035;stroke:var(--mmc-text);stroke-opacity:.3;stroke-width:.7}
+.fx-plane-b{fill:var(--mmc-second);fill-opacity:.07;stroke:var(--mmc-second);stroke-opacity:.75;stroke-width:.8}
+.fx-curve{fill:none;stroke:var(--mmc-accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fx-ref{fill:none;stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:5 4;stroke-opacity:.6}
+.fx-dot{fill:var(--mmc-accent)}.fx-halo{fill:var(--mmc-accent);opacity:.16}
+.fx-samples circle{fill:var(--mmc-accent);fill-opacity:.55}
+.fx-thin line{stroke:var(--mmc-accent);stroke-width:.5;stroke-opacity:.5}
+.fx-line-b{stroke:var(--mmc-second);stroke-width:.8;stroke-opacity:.55}
+.fx-vec-b{stroke:var(--mmc-second);stroke-width:1.8;stroke-linecap:round}
+.fx-head-b{fill:var(--mmc-second)}
+.fx-bars path{fill:var(--mmc-accent);fill-opacity:.14;stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.8}
+.fx-frame{fill:none;stroke:var(--mmc-muted);stroke-width:1}
+.fx-cell{stroke:var(--mmc-grid);stroke-width:.6}
+.fx-mat .fx-frame{transition:stroke .3s}
+.fx-on .fx-frame,.fx-inter .fx-frame{stroke:var(--mmc-accent)}
+.fx-on .fx-lab{fill:var(--mmc-accent)}
+.fx-fill rect{fill:var(--mmc-accent);fill-opacity:.2}
+.fx-fill.fx-faint rect{fill-opacity:.12}
+.fx-fill-y rect{fill:var(--mmc-second);fill-opacity:.22}
+@media(max-width:600px){.fx-caption{font-size:15px;min-height:2.6em}.fx-readout{font-size:11px}}
+.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:absolute;right:0;margin:0}.fx-readout.fx-corner-top{top:44px}.fx-readout.fx-corner-bottom{bottom:10px}
+@media(max-width:600px){.fx-readout.fx-corner-top,.fx-readout.fx-corner-bottom{position:static;margin:2px 0 10px auto}}
+@media(max-width:600px){.fx-eq{font-size:12px}.fx-eq .katex-display{margin:10px 0 2px}}
+.fx-rug line{stroke:var(--mmc-accent);stroke-width:.8;stroke-opacity:.6}
+.fx{max-width:100%;overflow-x:clip}.fx-desc{overflow-wrap:anywhere}
+.fx-tex{font:13px var(--mmc-mono);color:var(--mmc-text);white-space:pre-wrap}
+.fx-eq math{font-size:1.15em}.fx-eq math .fx-a,.fx-eq math [class~=fx-a]{color:var(--mmc-accent)}.fx-eq math [class~=fx-b]{color:var(--mmc-second)}
+
+</style>
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>CPU cache</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>Why is looping over rows faster than columns?</h1>
+  <p class="mmc-gist">Memory reaches the CPU in 64-byte lines, not one number at a time. Walking along a row uses every number in each line it loads; walking down a column uses one number per line and throws the rest away.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A two-dimensional array is a convenience of the language. Memory itself is one long row of addresses, and C, C++, NumPy (by default) and most other languages store a 2D array <em>row-major</em>: row 0, then row 1, and so on. Element <code>a[i][j]</code> sits at address <code>8i + j</code> in an array 8 columns wide.</p>
+    <p>The CPU never fetches a single number from main memory. It fetches the whole 64-byte <em>cache line</em> around it, eight 8-byte numbers, and keeps recently used lines in a small, fast cache. A read that finds its line there is a <em>hit</em>; otherwise it is a <em>miss</em> and waits on main memory, tens of times slower.</p>
+    <div data-figure="cache-order"></div>
+    <p>The two loops do exactly the same arithmetic. The difference is the <em>stride</em>: the distance in memory between one read and the next. A stride of 1 uses each loaded line completely. A stride of a whole row lands in a new line every time, and by the time the loop comes back for the neighbouring element, the line has usually been pushed out of the cache.</p>
+    <p>The fix is usually to swap the loops so the innermost index is the last one: <code>for i: for j: a[i][j]</code>. In column-major languages (Fortran, MATLAB, Julia, R), the rule flips: walk down columns.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module">
+// MakeMeClick engine: step-by-step explanatory figures.
+// One change per step, play stays inside the selected category, draw only when something changes.
+// Shared visual language: hairline strokes, fading grids, site palette, calm eased motion.
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const f2 = (x, n = 2) => (Math.abs(x) < .5 * 10 ** -n ? 0 : x).toFixed(n);
+const pad = (s, n) => String(s).padEnd(n);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+// KaTeX is optional. Without it, equations fall back to readable plain text.
+// Some chat viewers (Claude.ai artifacts) run KaTeX's script but block its stylesheet and fonts. Then render
+// native MathML, which browsers draw without any stylesheet.
+let mathOut = null;
+const katexStyled = () => {const p = document.createElement('span');p.className = 'katex';p.style.position = 'absolute';p.style.visibility = 'hidden';document.body.appendChild(p);const ok = /KaTeX/i.test(getComputedStyle(p).fontFamily);p.remove();return ok;};
+const tex = (s, display = false) => {
+  if (!globalThis.katex) return `<code class="fx-tex">${esc(s.replace(/\\htmlClass\{[^}]*\}/g, ''))}</code>`;
+  mathOut ??= katexStyled() ? 'htmlAndMathml' : 'mathml';
+  return globalThis.katex.renderToString(s, {displayMode: display, throwOnError: false, trust: true, strict: false, output: mathOut});
+};
+const P = pts => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+const poly = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}Z"${extra}/>`;
+const pline = (pts, cls, extra = '') => `<path class="${cls}" d="${P(pts)}"${extra}/>`;
+const seg = (a, b, cls, extra = '') => `<line class="${cls}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"${extra}/>`;
+const lab = (p, t, cls = 'fx-lab', dx = 0, dy = 0, extra = '') => `<text class="${cls}" x="${(p[0] + dx).toFixed(1)}" y="${(p[1] + dy).toFixed(1)}"${extra}>${t}</text>`;
+const dot = (p, cls = '') => `<circle class="fx-halo ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8"/><circle class="fx-dot ${cls}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6"/>`;
+const op = o => ` opacity="${Math.max(0, Math.min(1, o)).toFixed(3)}"`;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Orthographic camera. az turns about the vertical axis, el tilts the view down.
+// cam(p) gives [screenX, screenY, depth]; larger depth is farther. cam.view points from the scene to the viewer.
+function camera(az, el, scale, cx, cy) {
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const cam = ([x, y, z]) => {const X = x * ca - y * sa, Y = x * sa + y * ca;return [cx + scale * X, cy - scale * (z * ce + Y * se), Y * ce - z * se];};
+  cam.view = [-sa * ce, -ca * ce, se];
+  return cam;
+}
+
+// A height surface z = f(x, y) with depth: quads painted far to near, lit by their slope, fading into fog
+// toward the back. Returns SVG. opts: {x: [x0, x1], y: [y0, y1], n: [nx, ny], cls, fog (0..1), light}
+function surface(cam, f, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], [nx, ny] = opts.n || [20, 20];
+  const v = cam.view, L = norm(opts.light || [v[0] - .45, v[1] - .25, v[2] + .9]), quads = [];
+  let dmin = Infinity, dmax = -Infinity;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const xa = x0 + (x1 - x0) * i / nx, xb = x0 + (x1 - x0) * (i + 1) / nx, ya = y0 + (y1 - y0) * j / ny, yb = y0 + (y1 - y0) * (j + 1) / ny;
+    const w = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]].map(([x, y]) => [x, y, f(x, y)]);
+    const a = sub(w[2], w[0]), b = sub(w[3], w[1]), nrm = norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+    const pts = w.map(cam), d = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+    dmin = Math.min(dmin, d);dmax = Math.max(dmax, d);
+    quads.push({pts, d, lit: Math.abs(dot3(nrm, L)), back: dot3(nrm, v) < 0});
+  }
+  const fog = opts.fog ?? .55, span = dmax - dmin || 1;
+  quads.sort((p, q) => q.d - p.d);
+  return `<g class="${opts.cls || 'fx-mesh fx-depth'}">` + batch(quads.map(q => {
+    const near = 1 - fog * (q.d - dmin) / span, lit = .35 + .65 * q.lit;
+    return {d: face(q.pts), fill: (q.back ? .035 : .05 + .13 * lit) * near, stroke: (.16 + .5 * lit) * near};
+  })) + '</g>';
+}
+
+// A closed polygon path with a fixed winding. Merged shapes must all wind the same way, or overlapping
+// pieces (the front and back of a bowl) cancel out under the nonzero fill rule and leave holes.
+function face(pts) {
+  let a = 0;for (let i = 0; i < pts.length; i++) {const p = pts[i], q = pts[(i + 1) % pts.length];a += p[0] * q[1] - q[0] * p[1];}
+  return P(a < 0 ? [...pts].reverse() : pts) + 'Z';
+}
+
+// Speed: draw many small shapes as a few paths. Items with (nearly) the same opacities share one <path>,
+// so a 500-quad surface costs about a dozen elements per frame. items: [{d, fill?, stroke?, opacity?}]
+function batch(items, cls = '', steps = 64) {
+  const q = v => v === undefined ? '' : (Math.round(v * steps) / steps).toFixed(3), groups = new Map();
+  for (const it of items) {const key = q(it.fill) + '|' + q(it.stroke) + '|' + q(it.opacity);if (!groups.has(key)) groups.set(key, []);groups.get(key).push(it.d);}
+  let out = '';
+  for (const [key, ds] of groups) {
+    const [f, s, o] = key.split('|'), style = (f ? `fill-opacity:${f};` : '') + (s ? `stroke-opacity:${s};` : '') + (o ? `opacity:${o};` : '');
+    if (o === '0.000' || (f === '0.000' && s === '0.000')) continue;
+    out += `<path${cls ? ` class="${cls}"` : ''} d="${ds.join('')}"${style ? ` style="${style}"` : ''}/>`;
+  }
+  return out;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => {const l = Math.hypot(...a) || 1;return [a[0] / l, a[1] / l, a[2] / l];};
+
+// Is a point on or above the height surface f hidden behind it? Marches toward the viewer and reports
+// whether the ray passes under the surface inside the domain. Use it to dim the hidden part of a path.
+function hidden(cam, f, p, opts = {}) {
+  const [x0, x1] = opts.x || [-1, 1], [y0, y1] = opts.y || [-1, 1], reach = opts.reach ?? Math.hypot(x1 - x0, y1 - y0), n = opts.samples ?? 48, v = cam.view;
+  for (let i = 1; i <= n; i++) {
+    const t = reach * i / n, x = p[0] + v[0] * t, y = p[1] + v[1] * t, z = p[2] + v[2] * t;
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+    if (z < f(x, y) - (opts.eps ?? 1e-3)) return true;
+  }
+  return false;
+}
+// A 3D polyline that is solid where visible and faint where the surface hides it.
+function path3(cam, f, pts, cls = 'fx-curve', opts = {}) {
+  let out = '', run = [], was = null;
+  const flush = () => {if (run.length > 1) out += pline(run.map(cam), cls, was ? ' style="opacity:.22"' : '');};
+  for (const p of pts) {
+    const h = hidden(cam, f, p, opts);
+    if (was !== null && h !== was) {run.push(p);flush();run = [run[run.length - 2] ?? p];}
+    run.push(p);was = h;
+  }
+  flush();
+  return out;
+}
+
+// Move labels apart so they do not cover each other. labels: [{p: [x, y], t: 'text', size?}]
+// Returns the same labels with nudged positions; estimate widths from the font size.
+function spread(labels, opts = {}) {
+  const fs = opts.size ?? 13, gap = opts.gap ?? 2, placed = [];
+  const box = (l, y) => {const w = String(l.t).replace(/<[^>]+>/g, '').length * (l.size ?? fs) * .56, h = (l.size ?? fs) * 1.05, x = l.anchor === 'middle' ? l.p[0] - w / 2 : l.anchor === 'end' ? l.p[0] - w : l.p[0];return {x, y: y - h * .8, w, h};};
+  const hit = (a, b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+  return labels.map(l => {
+    let best = l.p[1];
+    for (let k = 0; k < 24; k++) {const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (fs * .55), b = box(l, l.p[1] + dy);if (!placed.some(q => hit(b, q))) {best = l.p[1] + dy;break;}}
+    placed.push(box(l, best));
+    return {...l, p: [l.p[0], best]};
+  });
+}
+
+// A grid that fades toward its edges through a radial mask.
+function fadeDefs(id) {return `<defs><radialGradient id="${id}g"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="${id}m" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#${id}g)"/></mask></defs>`;}
+
+const icon = {
+  prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>',
+  next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>',
+  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3v10M10.5 3v10"/></svg>',
+  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg>'
+};
+const slider = (name, title, min, max, step, value) => `<label>${title}<output data-for="${name}">${value}</output><input name="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+const choice = (name, title, items) => `<label>${title}<select name="${name}">${items.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+
+let uid = 0, wantMore = false;
+// A render function calls again() while it runs a timed effect of its own.
+const again = () => {wantMore = true;};
+function figure(host, cfg) {
+  const id = 'fx' + (++uid), {W, H, steps} = cfg;
+  host.classList.add('fx');
+  host.tabIndex = 0;
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', cfg.title + '. Left and right arrows change the step, space plays or pauses.');
+  host.innerHTML = `<div class="fx-head">${(cfg.num ?? host.dataset.num) ? `<span class="fx-num">Figure ${cfg.num ?? host.dataset.num}</span>` : ''}<h3>${cfg.title}</h3></div>
+<div class="fx-stage"><p class="fx-caption" aria-live="polite"></p><svg class="fx-svg" viewBox="0 0 ${W} ${H}" role="img"></svg><pre class="fx-readout${cfg.readoutTop || cfg.readoutAt === 'top' ? ' fx-corner-top' : cfg.readoutAt === 'bottom' ? ' fx-corner-bottom' : ''}" aria-hidden="true"></pre></div>
+<div class="fx-eq"></div>
+<div class="fx-bar"><button type="button" class="fx-btn" data-act="prev" aria-label="Previous step">${icon.prev}</button><button type="button" class="fx-btn" data-act="play" aria-label="Pause">${icon.pause}</button><button type="button" class="fx-btn" data-act="next" aria-label="Next step">${icon.next}</button><ol class="fx-steps"></ol></div>
+${cfg.controls ? `<div class="fx-controls">${cfg.controls}</div>` : ''}
+<p class="fx-desc">${cfg.desc}</p>`;
+  // When the drawing is shown much smaller than its view box (a phone), scale label text up so it stays
+  // readable. Custom text classes can use calc(13px * var(--fx-ts, 1)) to follow along.
+  {const ratio = (host.clientWidth || W) / W;host.style.setProperty('--fx-ts', ratio < .72 ? Math.min(1.6, .8 / ratio).toFixed(2) : '1');}
+  const svg = host.querySelector('svg'), cap = host.querySelector('.fx-caption'), read = host.querySelector('.fx-readout'), eq = host.querySelector('.fx-eq'), playBtn = host.querySelector('[data-act=play]');
+  const s = {_push: 1, ...cfg.init}, t = {_push: 1, ...cfg.init};
+  cfg.tau = {_push: .9, ...cfg.tau};
+  let k = -1, playing = !reduce.matches, since = 0, last = 0, raf = 0, visible = false;
+  const sync = () => host.querySelectorAll('.fx-controls [name]').forEach(inp => {if (inp.name in t && document.activeElement !== inp) {inp.value = t[inp.name];} const o = host.querySelector(`output[data-for="${inp.name}"]`);if (o) o.textContent = cfg.format ? cfg.format(inp.name, inp.value) : inp.value;});
+  // Steps are grouped by a category select (cfg.groupBy, or the first select whose value the steps change).
+  // Prev, next, play and the step dots stay inside the category that is currently selected.
+  const selects = [...(cfg.controls || '').matchAll(/<select name="(\w+)"/g)].map(m => m[1]);
+  const gkey = cfg.groupBy === false ? null : cfg.groupBy ?? selects.find(n => new Set(steps.map((_, i) => String(cumulative(i)[n]))).size > 1);
+  function cumulative(i) {const st = {...cfg.init};for (let j = 0; j <= i; j++) Object.assign(st, steps[j].to);return st;}
+  const groups = steps.map((_, i) => gkey ? String(cumulative(i)[gkey]) : '');
+  host.dataset.group = gkey || '';
+  let list = steps.map((_, i) => i), group = null;
+  const pinned = {};  // other selects the reader chose stay as chosen while stepping
+  const setGroup = g => {
+    if (g === group) return;group = g;list = steps.map((_, i) => i).filter(i => !gkey || groups[i] === g);
+    host.querySelector('.fx-steps').innerHTML = list.map((i, n) => `<li><button type="button" data-step="${i}" aria-label="Step ${n + 1}: ${steps[i].caption}"></button></li>`).join('');
+    host.querySelector('.fx-bar').hidden = list.length < 2;
+  };
+  const move = d => {const n = list.indexOf(k);go(list[((n < 0 ? 0 : n + d) % list.length + list.length) % list.length]);};
+  const go = i => {
+    k = (i + steps.length) % steps.length;since = 0;clearTimeout(timer);timer = 0;
+    // Every step is the initial state plus steps 1..k, so jumping to any step lands in the same place.
+    for (const key in cfg.init) if (typeof cfg.init[key] !== 'object') t[key] = cfg.init[key];
+    for (let j = 0; j <= k; j++) Object.assign(t, steps[j].to);
+    Object.assign(t, pinned);
+    // Camera push: the step that answers the question can lean in a little. push: true or a scale like 1.08.
+    t._push = steps[k].push === true ? 1.06 : steps[k].push || 1;capDirty = true;
+    setGroup(groups[k]);
+    cap.textContent = steps[k].caption;svg.setAttribute('aria-label', steps[k].caption);
+    host.querySelectorAll('.fx-steps button').forEach(b => b.toggleAttribute('aria-current', +b.dataset.step === k));
+    if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);
+    sync();kick();
+  };
+  const setPlay = p => {playing = p;clearTimeout(timer);timer = 0;playBtn.innerHTML = p ? icon.pause : icon.play;playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play');since = 0;kick();};
+  let timer = 0, dirty = true;
+  // The camera push never pushes a label out of frame: the scale is capped by the labels' room to grow.
+  let pushCap = Infinity, capDirty = true;
+  const pushed = (body, k, px, py) => `<g transform="translate(${px} ${py}) scale(${k.toFixed(4)}) translate(${-px} ${-py})">${body}</g>`;
+  const capFor = (px, py) => {let cap = Infinity;for (const t of svg.querySelectorAll('g[transform] text')) {let b;try {b = t.getBBox();} catch {continue;}if (!b.width) continue;
+    for (const [v, lo, hi, c] of [[b.x, 0, W, px], [b.x + b.width, 0, W, px], [b.y, 0, H, py], [b.y + b.height, 0, H, py]]) {const d = v - c;if (d > 1e-6) cap = Math.min(cap, (hi - 2 - c) / d);else if (d < -1e-6) cap = Math.min(cap, (lo + 2 - c) / d);}}
+    return Math.max(1, cap);};
+  const draw = () => {wantMore = false;const [px, py] = cfg.pushAt || [W / 2, H / 2], body = cfg.render(s, id);let k = Math.min(s._push ?? 1, pushCap);
+    svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);
+    // Measuring labels forces layout, so do it once per step, not every frame.
+    if (k - 1 > 1e-3 && capDirty) {capDirty = false;const cap = capFor(px, py);if (cap < k - 1e-4) {pushCap = cap;k = cap;svg.innerHTML = fadeDefs(id) + (k - 1 > 1e-3 ? pushed(body, k, px, py) : body);}}read.textContent = cfg.readout(s);const more = wantMore;wantMore = false;return more;};
+  const frame = now => {
+    raf = 0;const dt = Math.min(.05, last ? (now - last) / 1000 : 0);last = now;
+    let moving = false;
+    for (const key in t) {
+      if (typeof t[key] !== 'number') {if (s[key] !== t[key]) {s[key] = t[key];dirty = true;}continue;}
+      if (typeof s[key] !== 'number' || !Number.isFinite(s[key])) {s[key] = t[key];dirty = true;continue;}
+      const tau = reduce.matches ? 0 : (cfg.tau?.[key] ?? .35), d = t[key] - s[key];
+      if (d === 0) continue;
+      // Snap once the remaining gap is invisible, relative to the size of the value.
+      if (!tau || Math.abs(d) < 5e-4 * Math.max(1, Math.abs(t[key]))) s[key] = t[key];else {s[key] += d * (1 - Math.exp(-dt / tau));moving = true;}
+      dirty = true;
+    }
+    // Draw only when something changed; a figure may ask for more frames for its own timed effects.
+    let more = false;
+    if (dirty) {dirty = false;more = draw();}
+    if (playing) {since += dt;if (since > (steps[k].hold ?? 3.4) + 1.5) {move(1);return;}}
+    if (moving || more) {if (more) dirty = true;raf = requestAnimationFrame(frame);return;}
+    last = 0;
+    // Settled: wait for the next step with a timer instead of drawing frames.
+    if (playing && visible) {clearTimeout(timer);timer = setTimeout(() => {timer = 0;if (playing && visible) move(1);}, Math.max(0, (steps[k].hold ?? 3.4) - since) * 1000);}
+  };
+  function kick() {dirty = true;if (!raf && visible) {last = 0;raf = requestAnimationFrame(frame);}}
+  const setVisible = v => {visible = v && !document.hidden;if (visible) kick();else {clearTimeout(timer);timer = 0;if (raf) {cancelAnimationFrame(raf);raf = 0;}}};
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button');if (!b) return;
+    if (b.dataset.act === 'play') setPlay(!playing);
+    else if (b.dataset.act === 'prev') {setPlay(false);move(-1);}
+    else if (b.dataset.act === 'next') {setPlay(false);move(1);}
+    else if (b.dataset.step) {setPlay(false);go(+b.dataset.step);}
+  });
+  host.addEventListener('input', e => {const n = e.target.name;if (!n) return;
+    if (gkey && n === gkey) {for (const key in pinned) delete pinned[key];const first = groups.indexOf(String(e.target.value));if (first >= 0) {go(first);setPlay(!reduce.matches && list.length > 1);return;}setGroup(String(e.target.value));}
+    if (e.target.tagName === 'SELECT' && n !== gkey) pinned[n] = e.target.value;
+    setPlay(false);const v = e.target.type === 'range' ? +e.target.value : e.target.value;t[n] = v;cfg.onInput?.(t, n, v);if (cfg.equation) eq.innerHTML = tex(cfg.equation(k, t), true);sync();kick();});
+  host.addEventListener('keydown', e => {
+    if (e.target.matches('input,select')) return;
+    if (e.key === 'ArrowRight') {setPlay(false);move(1);e.preventDefault();}
+    else if (e.key === 'ArrowLeft') {setPlay(false);move(-1);e.preventDefault();}
+    else if (e.key === ' ' && e.target === host) {setPlay(!playing);e.preventDefault();}
+  });
+  if (cfg.rotate) {
+    let drag = null;
+    svg.addEventListener('pointerdown', e => {drag = {x: e.clientX, y: e.clientY, az: t.az, el: t.el};svg.setPointerCapture(e.pointerId);setPlay(false);});
+    svg.addEventListener('pointermove', e => {if (!drag) return;const [a0, a1, e0, e1] = cfg.rotate;t.az = Math.max(a0, Math.min(a1, drag.az + (e.clientX - drag.x) / 160));t.el = Math.max(e0, Math.min(e1, drag.el + (e.clientY - drag.y) / 220));kick();});
+    svg.addEventListener('pointerup', () => drag = null);
+    svg.classList.add('fx-rotatable');
+  }
+  let inView = false;
+  new IntersectionObserver(entries => {inView = entries[entries.length - 1].isIntersecting;setVisible(inView);}, {rootMargin: '120px 0px'}).observe(host);
+  document.addEventListener('visibilitychange', () => setVisible(inView));
+  reduce.addEventListener?.('change', () => setPlay(false));
+  playBtn.innerHTML = playing ? icon.pause : icon.play;
+  go(0);
+  draw();
+}
+
+
+// Figures live in separate modules named by data-module. A module is fetched and mounted
+// only when its figure comes within reach of the viewport, so long posts stay light.
+const figures = {}, loading = {}, ready = () => document.readyState !== 'loading';
+const HASH = '__FX_HASHES__';
+const hashes = HASH.startsWith('{') ? JSON.parse(HASH) : {};
+let numbered = false;
+function number() {if (numbered) return;numbered = true;document.querySelectorAll('[data-figure]').forEach((el, i) => {if (!el.dataset.num) el.dataset.num = i + 1;});}
+// Narrow containers get a compact layout: figures read compact(host) and lay out for a phone.
+// Crossing the breakpoint (rotating a phone, resizing a window) remounts the figure.
+const compact = host => (host.clientWidth || innerWidth) < 520;
+function mount(el) {
+  const fn = figures[el.dataset.figure];if (!fn || el.dataset.mounted || !ready()) return;
+  el.dataset.mounted = 1;const was = compact(el);fn(el);
+  if (!globalThis.ResizeObserver) return;
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => {if (compact(el) === was || !el.isConnected) return;ro.disconnect();const n = el.cloneNode(false);delete n.dataset.mounted;el.replaceWith(n);mount(n);}));
+  ro.observe(el);
+}
+function load(el) {
+  const mod = el.dataset.module;
+  if (mod && !loading[mod]) loading[mod] = import(`./${mod}.js${hashes[mod + '.js'] ? '?v=' + hashes[mod + '.js'] : ''}`);
+  (loading[mod] || Promise.resolve()).then(() => mount(el));
+}
+export function register(name, fn) {figures[name] = fn;document.querySelectorAll(`[data-figure="${name}"][data-near]`).forEach(mount);}
+const FX = {register, figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+globalThis.FX = FX;
+function start() {
+  number();
+  const io = new IntersectionObserver(entries => entries.forEach(e => {if (e.isIntersecting) {io.unobserve(e.target);e.target.dataset.near = 1;load(e.target);}}), {rootMargin: '800px 0px'});
+  document.querySelectorAll('[data-figure]').forEach(el => io.observe(el));
+}
+if (ready()) start();else addEventListener('DOMContentLoaded', start, {once: true});
+export {figure, camera, surface, batch, face, hidden, path3, spread, tex, f2, pad, P, poly, pline, seg, lab, dot, op, lerp, slider, choice, reduce, again, compact};
+
+</script>
+<script type="module">
+// Why is looping over rows faster than columns?
+const {register, figure, pad, seg, lab, op, slider, choice} = globalThis.FX;
+
+// ---- Model: a 6 x 8 array of 8-byte numbers, row-major, 64-byte lines (8 elements), LRU cache.
+const ROWS = 6, COLS = 8, LINE = 8;
+const addr = (i, j) => i * COLS + j;                 // row-major: a row is contiguous
+const lineOf = a => Math.floor(a / LINE);
+const order = mode => {const o = [];if (mode === 'row') {for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) o.push([i, j]);} else {for (let j = 0; j < COLS; j++) for (let i = 0; i < ROWS; i++) o.push([i, j]);}return o;};
+// Run the first n accesses through an LRU cache that holds `cap` lines.
+function simulate(mode, n, cap) {
+  const seq = order(mode), lru = [], result = [];   // lru: most recently used last
+  let hits = 0, misses = 0, evicted = null;
+  for (let k = 0; k < n; k++) {
+    const [i, j] = seq[k], L = lineOf(addr(i, j)), at = lru.indexOf(L);
+    evicted = null;
+    if (at >= 0) {hits++;lru.splice(at, 1);} else {misses++;if (lru.length >= cap) evicted = lru.shift();}
+    lru.push(L);
+    result.push(at >= 0);
+  }
+  return {seq, lru, result, hits, misses, evicted, cur: n ? seq[n - 1] : null, next: seq[n] || null};
+}
+
+if (!document.getElementById('cc-style')) {
+  const st = document.createElement('style');st.id = 'cc-style';
+  st.textContent = `.fx .cc-cell{fill:none;stroke:var(--mmc-grid);stroke-width:.7}
+.fx .cc-box{fill:none;stroke:var(--mmc-muted);stroke-width:1}
+.fx .cc-hit{fill:var(--mmc-second);fill-opacity:.32}
+.fx .cc-miss{fill:var(--mmc-accent);fill-opacity:.55}
+.fx .cc-cur{fill:none;stroke:var(--mmc-text);stroke-width:1.6}
+.fx .cc-live{fill:var(--mmc-accent);fill-opacity:.07;stroke:var(--mmc-accent);stroke-width:1.1}
+.fx .cc-arc{fill:none;stroke:var(--mmc-text);stroke-width:1.2;stroke-dasharray:4 3}
+.fx .cc-load{stroke:var(--mmc-accent);stroke-width:1;stroke-opacity:.55;stroke-dasharray:2 3}
+.fx .cc-h{font:600 calc(10.5px * var(--fx-ts, 1) * var(--cc-n, 1)) var(--mmc-ui);letter-spacing:.12em;text-transform:uppercase;fill:var(--mmc-muted)}`;
+  document.head.appendChild(st);
+}
+
+register('cache-order', host => {
+  // Desktop: array and cache side by side, memory strip below. Phone: everything stacked in one column.
+  const narrow = globalThis.FX.compact(host);
+  host.style.setProperty('--cc-n', narrow ? '1.2' : '1');
+  const W = narrow ? 400 : 640, H = narrow ? 604 : 384;
+  const C = 24, gx = narrow ? 40 : 46, gy = narrow ? 50 : 62;        // array grid
+  const cx = narrow ? 40 : 330, cy = narrow ? 262 : 62, cc = 18, ch = 24;  // cache slots
+  const mx = narrow ? 32 : 44, my = narrow ? 548 : 332, mc = narrow ? 7 : 11.5;  // memory strip
+  const head = narrow ? [26, cy - 16, my - 66] : [30, 30, my - 74];   // y of the three section headings
+  const cellA = (i, j) => [gx + j * C, gy + i * C];
+  const cellM = a => [mx + a * mc, my];
+  figure(host, {
+    W, H,
+    pushAt: [200, 150], title: 'Same 48 reads, different order',
+    desc: 'Reduced scale: a 6 × 8 array of 8-byte numbers, 64-byte cache lines (8 elements each) and a cache that holds 4 lines with least-recently-used eviction. A real L1 cache holds hundreds of lines, but real arrays are far larger, so a column walk still needs a new line on almost every read. Hardware prefetchers soften the gap but do not remove it. A cache hit takes about a nanosecond; a trip to main memory takes tens of nanoseconds.',
+    controls: choice('mode', 'Loop order', [['row', 'Row by row: for i, then j'], ['col', 'Column by column: for j, then i']]) + slider('cap', 'Cache size (lines)', 2, 8, 1, 4),
+    init: {mode: 'row', t: 0, cap: 4, stride: 0},
+    tau: {t: .9, stride: .5},
+    steps: [
+      {caption: 'A 6 × 8 array. In memory it is stored one row after another.', to: {mode: 'row', t: 0, cap: 4, stride: 0}, hold: 2.6},
+      {caption: 'Read a[0][0]: a miss. Its whole 8-element line enters the cache.', to: {t: 1}},
+      {caption: 'The next 7 reads are in that same line: 7 hits.', to: {t: 8}, hold: 3},
+      {caption: 'Row order steps +1 in memory, so each loaded line is used fully.', to: {t: 10, stride: 1}, hold: 4},
+      {caption: 'All 48 reads: 6 misses, 42 hits. One miss per line.', to: {t: 48, stride: 0}, push: 1.03, hold: 4.5},
+      {caption: 'Same array, now read down each column.', to: {mode: 'col', t: 0, cap: 4, stride: 0}, hold: 2.6},
+      {caption: 'Read a[0][0]: a miss, and its line comes in.', to: {t: 1}},
+      {caption: 'a[1][0] is 8 elements further on, in a different line: another miss.', to: {t: 2, stride: 1}, hold: 4},
+      {caption: 'Each read down the column needs a new line. The cache overflows.', to: {t: 6, stride: 0}, hold: 3.5},
+      {caption: 'Back to the top for column 1: row 0\u2019s line is gone. Miss again.', to: {t: 7}, hold: 4},
+      {caption: 'All 48 reads miss: each line is loaded 8 times for one element each.', to: {t: 48}, push: 1.03, hold: 4.5},
+      {caption: 'With room for all 6 lines, columns would hit. Real arrays never fit.', to: {cap: 8, t: 48}, hold: 4.5}
+    ],
+    format: (n, v) => v,
+    equation: (k, t) => t.mode === 'row'
+      ? '\\text{addr}(i,\\,j{+}1)=\\text{addr}(i,j)\\htmlClass{fx-b}{\\;+\\;1}'
+      : '\\text{addr}(i{+}1,\\,j)=\\text{addr}(i,j)\\htmlClass{fx-a}{\\;+\\;8}',
+    readout: s => {const n = Math.round(s.t), r = simulate(s.mode, n, Math.round(s.cap));
+      return `reads     ${pad(n, 2)} / 48\nhits      ${r.hits}\nmisses    ${r.misses}\nhit rate  ${n ? Math.round(100 * r.hits / n) + '%' : '-'}`;},
+    render: s => {
+      const n = Math.round(s.t), cap = Math.round(s.cap), r = simulate(s.mode, n, cap), out = [];
+      const lastHit = n ? r.result[n - 1] : null;
+      // The array, as the program sees it.
+      out.push(lab([gx, head[0]], 'The array, as the code sees it', 'cc-h'));
+      for (let j = 0; j < COLS; j++) out.push(lab([gx + j * C + C / 2, gy - 8], j, 'fx-tick', 0, 0, ' text-anchor="middle"'));
+      for (let i = 0; i < ROWS; i++) out.push(lab([gx - 9, gy + i * C + C / 2 + 4], i, 'fx-tick', 0, 0, ' text-anchor="end"'));
+      out.push(lab([gx + COLS * C + 8, gy - 6], 'j', 'fx-lab'), lab([gx - 30, gy + ROWS * C], 'i', 'fx-lab'));
+      r.result.forEach((hit, k) => {const [x, y] = cellA(...r.seq[k]);out.push(`<rect class="${hit ? 'cc-hit' : 'cc-miss'}" x="${x + 1}" y="${y + 1}" width="${C - 2}" height="${C - 2}" rx="1.5"/>`);});
+      for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {const [x, y] = cellA(i, j);out.push(`<rect class="cc-cell" x="${x}" y="${y}" width="${C}" height="${C}"/>`);}
+      out.push(`<rect class="cc-box" x="${gx}" y="${gy}" width="${COLS * C}" height="${ROWS * C}"/>`);
+      if (r.cur) {
+        const [x, y] = cellA(...r.cur);
+        out.push(`<rect class="cc-cur" x="${x}" y="${y}" width="${C}" height="${C}" rx="2"/>`);
+        out.push(lab([gx, gy + ROWS * C + 24], `read a[${r.cur[0]}][${r.cur[1]}]: ${lastHit ? 'hit' : 'miss'}`, lastHit ? 'fx-lab fx-b' : 'fx-lab fx-a'));
+      }
+      // Cache slots, most recently used at the top.
+      out.push(lab([cx, head[1]], `Cache: ${cap} lines`, 'cc-h'));
+      const slots = [...r.lru].reverse(), gap = cap > 6 ? 3 : 6, sh = cap > 6 ? 22 : ch;
+      for (let k = 0; k < cap; k++) {
+        const y = cy + k * (sh + gap), L = slots[k];
+        out.push(`<rect class="${L !== undefined ? 'cc-live' : 'cc-box'}" x="${cx}" y="${y}" width="${LINE * cc}" height="${sh}" rx="2"${L === undefined ? ' stroke-dasharray="3 3" opacity=".55"' : ''}/>`);
+        for (let e = 1; e < LINE; e++) out.push(seg([cx + e * cc, y], [cx + e * cc, y + sh], 'cc-cell'));
+        if (L !== undefined) {
+          out.push(lab([cx + LINE * cc + 12, y + sh / 2 + 4], `line ${L}`, 'fx-tick'), lab([cx + LINE * cc + 58, y + sh / 2 + 4], `= row ${L}`, 'fx-tick', 0, 0, ' opacity=".6"'));
+          if (r.cur && lineOf(addr(...r.cur)) === L) {const e = addr(...r.cur) % LINE;out.push(`<rect class="cc-cur" x="${cx + e * cc}" y="${y}" width="${cc}" height="${sh}" rx="2"/>`);}
+        } else out.push(lab([cx + LINE * cc + 12, y + sh / 2 + 4], 'empty', 'fx-tick', 0, 0, ' opacity=".5"'));
+      }
+      if (r.evicted !== null) out.push(lab([cx, cy + cap * (sh + gap) + 14], `line ${r.evicted} evicted to make room`, 'fx-tick fx-a'));
+      // Memory: 48 elements in address order, grouped into 6 lines.
+      out.push(lab([mx, head[2]], 'Memory, one address after another', 'cc-h'));
+      r.result.forEach((hit, k) => {const [x, y] = cellM(addr(...r.seq[k]));out.push(`<rect class="${hit ? 'cc-hit' : 'cc-miss'}" x="${x + .8}" y="${y + .8}" width="${mc - 1.6}" height="20.4" rx="1"/>`);});
+      for (let a = 1; a < ROWS * COLS; a++) {const [x] = cellM(a);out.push(seg([x, my], [x, my + 22], a % LINE ? 'cc-cell' : 'cc-box'));}
+      out.push(`<rect class="cc-box" x="${mx}" y="${my}" width="${ROWS * COLS * mc}" height="22"/>`);
+      for (let L = 0; L < ROWS; L++) out.push(lab([mx + (L * LINE + LINE / 2) * mc, my + 38], `line ${L}`, r.lru.includes(L) ? 'fx-tick fx-a' : 'fx-tick', 0, 0, ' text-anchor="middle"'));
+      if (r.cur) {const [x] = cellM(addr(...r.cur));out.push(`<rect class="cc-cur" x="${x}" y="${my}" width="${mc}" height="22" rx="1"/>`);}
+      // Lines currently in the cache are outlined in memory too.
+      for (const L of r.lru) out.push(`<rect class="cc-live" x="${mx + L * LINE * mc}" y="${my - 3}" width="${LINE * mc}" height="28" rx="2" fill-opacity="0"/>`);
+      // Stride: where the next read lands in memory.
+      if (s.stride > .01 && r.cur && r.next) {
+        const a0 = addr(...r.cur), a1 = addr(...r.next), x0 = cellM(a0)[0] + mc / 2, x1 = cellM(a1)[0] + mc / 2, h = 10 + Math.min(32, Math.abs(a1 - a0) * 3.5);
+        out.push(`<g${op(s.stride)}><path class="cc-arc" d="M${x0},${my - 2} C${x0},${my - 2 - h} ${x1},${my - 2 - h} ${x1},${my - 2}"/>` + lab([(x0 + x1) / 2, my - 6 - h * .78], `+${a1 - a0}`, a1 - a0 > 1 ? 'fx-lab fx-a' : 'fx-lab fx-b', 0, 0, ' text-anchor="middle"') + `</g>`);
+      }
+      return out.join('');
+    }
+  });
+});
+
+</script>
+</body>
+</html>

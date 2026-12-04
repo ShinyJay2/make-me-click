@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why is looping over rows faster than columns? | MakeMeClick</title>
+<meta name="description" content="Memory reaches the CPU in 64-byte lines, not one number at a time. Walking along a row uses every number in each line it loads; walking down a column uses one number per line and throws the rest away.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../../skills/make-me-click/engine/figures.css">
+<style>
+  /* Page shell. Figures follow the --mmc-* tokens from figures.css. */
+  html{background:var(--mmc-bg);color:var(--mmc-text);-webkit-text-size-adjust:100%}
+  body{margin:0;font:18px/1.75 var(--mmc-serif)}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 40px}
+  .mmc-top{display:flex;justify-content:space-between;align-items:center;font:500 12px var(--mmc-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mmc-muted)}
+  .mmc-top button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--mmc-muted);background:none;border:1px solid var(--mmc-line);border-radius:999px;padding:5px 12px;cursor:pointer}
+  h1{font-weight:400;font-size:38px;line-height:1.2;margin:28px 0 14px}
+  .mmc-gist{font-size:19px;color:var(--mmc-muted);margin:0 0 8px}
+  .mmc-body p{margin:0 0 18px}
+  .mmc-foot{max-width:760px;margin:0 auto;padding:26px 22px 48px;border-top:1px solid var(--mmc-line);font:13px var(--mmc-ui);color:var(--mmc-muted)}
+  .mmc-foot a{color:var(--mmc-accent);text-decoration:none}
+  @media(max-width:600px){h1{font-size:30px}main{padding-top:36px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mmc-top"><span>CPU cache</span><button type="button" id="mmc-theme" aria-label="Toggle light and dark">Theme</button></div>
+  <h1>Why is looping over rows faster than columns?</h1>
+  <p class="mmc-gist">Memory reaches the CPU in 64-byte lines, not one number at a time. Walking along a row uses every number in each line it loads; walking down a column uses one number per line and throws the rest away.</p>
+  <div class="mmc-body">
+    <!-- Prose and figures. One figure per point of confusion:
+         <div data-figure="NAME"></div> -->
+    <p>A two-dimensional array is a convenience of the language. Memory itself is one long row of addresses, and C, C++, NumPy (by default) and most other languages store a 2D array <em>row-major</em>: row 0, then row 1, and so on. Element <code>a[i][j]</code> sits at address <code>8i + j</code> in an array 8 columns wide.</p>
+    <p>The CPU never fetches a single number from main memory. It fetches the whole 64-byte <em>cache line</em> around it, eight 8-byte numbers, and keeps recently used lines in a small, fast cache. A read that finds its line there is a <em>hit</em>; otherwise it is a <em>miss</em> and waits on main memory, tens of times slower.</p>
+    <div data-figure="cache-order"></div>
+    <p>The two loops do exactly the same arithmetic. The difference is the <em>stride</em>: the distance in memory between one read and the next. A stride of 1 uses each loaded line completely. A stride of a whole row lands in a new line every time, and by the time the loop comes back for the neighbouring element, the line has usually been pushed out of the cache.</p>
+    <p>The fix is usually to swap the loops so the innermost index is the last one: <code>for i: for j: a[i][j]</code>. In column-major languages (Fortran, MATLAB, Julia, R), the rule flips: walk down columns.</p>
+  </div>
+</main>
+<footer class="mmc-foot">Made with <a href="https://github.com/ShinyJay2/make-me-click">MakeMeClick</a>. Any hard concept, animated until it clicks.</footer>
+<script>
+  // Theme toggle: system preference by default, remembered when the reader chooses.
+  (function(){var r=document.documentElement,k='mmc-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+  document.getElementById('mmc-theme').onclick=function(){var d=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=d==='dark'?'light':'dark';localStorage.setItem(k,r.dataset.theme);};})();
+</script>
+<script type="module" src="../../skills/make-me-click/engine/figures.js"></script>
+<script type="module" src="./figures.js"></script>
+</body>
+</html>
